@@ -209,14 +209,18 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               <p className="flex items-center gap-2 font-medium text-amber-100">
                 <AlertTriangle className="h-4 w-4" />
                 {item.tracks.length > 0
-                  ? 'Lista ampliada desde una fuente pública'
+                  ? data.source === 'spotify_embed'
+                    ? 'Lista leída del reproductor público de Spotify'
+                    : 'Lista ampliada desde una fuente pública'
                   : hasCandidates
                     ? 'Spotify no dio la lista: elige tu álbum'
                     : 'Faltan las credenciales de Spotify en el servidor'}
               </p>
               <p className="mt-1.5 text-amber-100/70">
                 {item.tracks.length > 0
-                  ? `Las canciones se leyeron de ${sourceLabel}; las tiendas de abajo sirven para comprar o descargar el álbum legalmente. Para los datos exactos de Spotify (y playlists) agrega `
+                  ? data.source === 'spotify_embed'
+                    ? 'La API oficial no está disponible en este servidor, pero estas canciones vienen del reproductor público de Spotify: mismos títulos, artistas y duraciones. Toca el botón de cada canción para escuchar su preview de 30 s; para la reproducción completa, abre Spotify. Para usar la API oficial agrega '
+                    : `Las canciones se leyeron de ${sourceLabel}; las tiendas de abajo sirven para comprar o descargar el álbum legalmente. Para los datos exactos de Spotify (y playlists) agrega `
                   : hasCandidates
                     ? 'Encontramos varias coincidencias en Deezer. Elige la correcta abajo para cargar canciones, previews y enlaces de compra. Para los datos exactos de Spotify agrega '
                     : 'Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega '}
