@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  AlertTriangle,
   ArrowUpRight,
   BadgeCheck,
   Check,
@@ -34,14 +33,6 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
   const [copied, setCopied] = useState('');
   const [chosen, setChosen] = useState('');
 
-  const sourceLabel =
-    data.source === 'musicbrainz'
-      ? 'MusicBrainz'
-      : data.source === 'deezer'
-        ? 'Deezer'
-        : data.source === 'spotify_embed'
-          ? 'el reproductor público de Spotify'
-          : 'la vista pública de Spotify';
   const hasCandidates = Boolean(data.candidates?.length);
 
   const copy = async (value: string, key: string) => {
@@ -134,15 +125,6 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               )}
             </div>
 
-            {data.source !== 'spotify' && item.kind === 'playlist' && item.tracks.length >= 100 && (
-              <p className="mt-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-100/80">
-                Este servidor lista hasta <strong>100 canciones</strong> por playlist (reproductor
-                público de Spotify). Con la API oficial (credenciales + cuenta Premium) se listan
-                hasta <strong>2000</strong>. La playlist completa se escucha en el reproductor de
-                Spotify de abajo.
-              </p>
-            )}
-
             <h2 className="mt-3 text-balance text-2xl font-semibold tracking-tight sm:text-4xl">
               {item.name}
             </h2>
@@ -178,10 +160,12 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                 )}
                 {copied === 'spotify' ? 'Copiado' : 'Copiar enlace'}
               </button>
-              <a href="#tiendas" className="btn-ghost">
-                <ShoppingBag className="h-4 w-4" />
-                {item.kind === 'playlist' ? 'Escuchar en streaming' : 'Comprar o descargar'}
-              </a>
+              {item.kind !== 'playlist' && (
+                <a href="#tiendas" className="btn-ghost">
+                  <ShoppingBag className="h-4 w-4" />
+                  Comprar o descargar
+                </a>
+              )}
               {item.tracks.length > 0 && (
                 <button type="button" className="btn-ghost" onClick={() => downloadCsv(item)}>
                   <Download className="h-4 w-4" />
@@ -221,79 +205,8 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
         </div>
       )}
 
-      {data.warning && (
-        <div className="mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-sm">
-          {data.warning === 'spotify_premium' ? (
-            <>
-              <p className="flex items-center gap-2 font-medium text-amber-100">
-                <AlertTriangle className="h-4 w-4" />
-                Spotify exige Premium en la cuenta dueña de la app
-              </p>
-              <p className="mt-1.5 text-amber-100/70">
-                La API de Spotify respondió 403 porque la cuenta que creó la app no tiene Premium
-                activo. Esta ficha se leyó del reproductor público de Spotify (o, si no estaba
-                disponible, de MusicBrainz o Deezer); las previews de 30 s y los enlaces de compra de
-                iTunes y las tiendas siguen disponibles. Si activas Premium en esa cuenta, la app
-                usará la API oficial automáticamente.
-              </p>
-            </>
-          ) : data.warning === 'spotify_restricted' ? (
-            <>
-              <p className="flex items-center gap-2 font-medium text-amber-100">
-                <AlertTriangle className="h-4 w-4" />
-                No se pudo usar la API de Spotify
-              </p>
-              <p className="mt-1.5 text-amber-100/70">
-                Spotify rechazó las credenciales o no respondió. Esta ficha viene de MusicBrainz e
-                iTunes, y las tiendas de abajo siguen funcionando. Revisa{' '}
-                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
-                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code> en
-                el archivo <code className="rounded bg-black/30 px-1.5 py-0.5">.env</code>.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="flex items-center gap-2 font-medium text-amber-100">
-                <AlertTriangle className="h-4 w-4" />
-                {item.tracks.length > 0
-                  ? data.source === 'spotify_embed'
-                    ? 'Lista leída del reproductor público de Spotify'
-                    : 'Lista ampliada desde una fuente pública'
-                  : hasCandidates
-                    ? 'Spotify no dio la lista: elige tu álbum'
-                    : 'Faltan las credenciales de Spotify en el servidor'}
-              </p>
-              <p className="mt-1.5 text-amber-100/70">
-                {item.tracks.length > 0
-                  ? data.source === 'spotify_embed'
-                    ? 'La API oficial no está disponible en este servidor, pero estas canciones vienen del reproductor público de Spotify: mismos títulos, artistas y duraciones. Toca el botón de cada canción para escuchar su preview de 30 s; para las canciones completas usa el reproductor oficial de arriba o abre Spotify. Para usar la API oficial agrega '
-                    : `Las canciones se leyeron de ${sourceLabel}; las tiendas de abajo sirven para comprar o descargar el álbum legalmente. Para los datos exactos de Spotify (y playlists) agrega `
-                  : hasCandidates
-                    ? 'Encontramos varias coincidencias en Deezer. Elige la correcta abajo para cargar canciones, previews y enlaces de compra. Para los datos exactos de Spotify agrega '
-                    : 'Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega '}
-                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
-                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code>
-                {item.tracks.length > 0 || hasCandidates
-                  ? ' en el servidor. Crea una app gratis en '
-                  : '. Crea una app gratis en '}
-                <a
-                  href="https://developer.spotify.com/dashboard"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline decoration-amber-300/40 underline-offset-2 hover:text-amber-50"
-                >
-                  developer.spotify.com
-                </a>{' '}
-                y agrégalas al archivo{' '}
-                <code className="rounded bg-black/30 px-1.5 py-0.5">.env</code> (o en Vercel →
-                Settings → Environment Variables).
-              </p>
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="mt-6 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03]">
+      {item.kind !== 'playlist' && (
+        <div className="mt-6 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03]">
         <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
             <ListMusic className="h-4 w-4 text-emerald-300" />
@@ -382,15 +295,6 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               );
             })}
           </ul>
-          {item.kind === 'playlist' && item.tracks.length >= 100 && (
-            <p className="border-t border-white/5 px-5 py-3 text-xs text-zinc-500">
-              {data.source === 'spotify'
-                ? item.tracks.length >= 2000
-                  ? 'Se cargan hasta 2000 canciones por playlist: esta lista se cortó en 2000.'
-                  : 'Se cargan hasta 2000 canciones por playlist.'
-                : 'La lista muestra hasta 100 canciones (límite del reproductor público de Spotify), pero el reproductor oficial de arriba reproduce la playlist completa. Con la API oficial (cuenta con Premium) se listan hasta 2000.'}
-            </p>
-          )}
         </>
         ) : hasCandidates ? (
           <div className="px-4 py-5 sm:px-5">
@@ -449,18 +353,19 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                 : 'Este contenido no tiene canciones disponibles.'}
           </p>
         )}
-      </div>
+        </div>
+      )}
 
-      <div id="tiendas" className="mt-8 scroll-mt-6">
+      {item.kind !== 'playlist' && (
+        <div id="tiendas" className="mt-8 scroll-mt-6">
         <div className="mb-4">
           <h3 className="flex items-center gap-2 text-lg font-semibold">
             <ShoppingBag className="h-5 w-5 text-emerald-300" />
-            {item.kind === 'playlist' ? 'Escuchar en streaming' : 'Comprar o descargar'}
+            Comprar o descargar
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
-            {item.kind === 'playlist'
-              ? 'Las playlists se escuchan completas en Spotify. Aquí arriba tienes previews oficiales de 30 s de cada canción; MusicLink no extrae ni convierte audio.'
-              : 'Tiendas oficiales para conseguir el audio. MusicLink no extrae ni convierte el audio protegido de Spotify.'}
+            Tiendas oficiales para conseguir el audio. MusicLink no extrae ni convierte el audio
+            protegido de Spotify.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -487,7 +392,8 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
             </a>
           ))}
         </div>
-      </div>
+        </div>
+      )}
     </section>
   );
 }
