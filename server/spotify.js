@@ -104,6 +104,18 @@ async function spotifyGet(path, token) {
   if (response.status === 429) {
     throw new ApiError(429, 'rate_limited', 'Spotify limitó las consultas. Espera unos segundos e intenta de nuevo.');
   }
+  if (response.status === 403) {
+    const detail = (await response.text()).slice(0, 300);
+    if (/premium/i.test(detail)) {
+      throw new ApiError(
+        403,
+        'spotify_premium',
+        'Spotify exige una suscripción Premium activa en la cuenta dueña de la app.',
+        { detail }
+      );
+    }
+    throw new ApiError(403, 'spotify_forbidden', 'Spotify bloqueó la consulta (403).', { detail });
+  }
   if (!response.ok) {
     throw new ApiError(502, 'spotify_error', `Spotify respondió con un error (${response.status}).`);
   }
@@ -309,7 +321,85 @@ function storeLinks(item, itunes) {
   return links;
 }
 
-async function oembedFallback(link) {
+const MB_API = 'https://musicbrainz.org/ws/2';
+const MB_HEADERS = {
+  'User-Agent': 'MusicLink/1.0 (https://github.com/Ameri50/descargar-music)',
+  Accept: 'application/json',
+};
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function musicBrainzJson(path) {
+  const response = await fetchJson(`${MB_API}${path}`, { headers: MB_HEADERS }, 12000);
+  if (!response.ok) return null;
+  return response.json();
+}
+
+// MusicBrainz enlaza muchos álbumes de Spotify mediante relaciones de URL.
+// Es el respaldo cuando la Web API de Spotify no está disponible (por
+// ejemplo, si la cuenta dueña de la app no tiene Premium).
+async function musicBrainzAlbum(link, coverUrl) {
+  if (link.kind !== 'album') return null;
+  const canonical = `https://open.spotify.com/album/${link.id}`;
+
+  try {
+    const resolved = await musicBrainzJson(
+      `/url?resource=${encodeURIComponent(canonical)}&inc=release-rels&fmt=json`
+    );
+    const relation = (resolved?.relations || []).find(
+      (row) => row['target-type'] === 'release' && row.release?.id
+    );
+    if (!relation) return null;
+
+    // MusicBrainz permite 1 petición por segundo.
+    await wait(1100);
+    const release = await musicBrainzJson(
+      `/release/${relation.release.id}?inc=recordings+artist-credits+labels&fmt=json`
+    );
+    if (!release) return null;
+
+    const artists = (release['artist-credit'] || [])
+      .map((credit) => credit.name || credit.artist?.name)
+      .filter(Boolean);
+
+    const tracks = [];
+    for (const medium of release.media || []) {
+      for (const entry of medium.tracks || []) {
+        const trackArtists = (entry['artist-credit'] || [])
+          .map((credit) => credit.name || credit.artist?.name)
+          .filter(Boolean);
+        tracks.push({
+          id: entry.recording?.id || `${release.id}-${tracks.length + 1}`,
+          name: entry.title || 'Canción',
+          artists: trackArtists.length ? trackArtists : artists,
+          durationMs: Number(entry.length) || Number(entry.recording?.length) || 0,
+          trackNumber: tracks.length + 1,
+          spotifyUrl: '',
+        });
+      }
+    }
+    if (!tracks.length) return null;
+
+    return {
+      kind: 'album',
+      id: link.id,
+      name: release.title || '',
+      artists,
+      owner: '',
+      releaseDate: release.date || '',
+      releaseYear: (release.date || '').slice(0, 4),
+      totalTracks: tracks.length,
+      label: release['label-info']?.[0]?.label?.name || '',
+      coverUrl: coverUrl || `https://coverartarchive.org/release/${release.id}/front-500`,
+      spotifyUrl: canonical,
+      tracks,
+      albumName: '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function publicFallback(link, warning) {
   const canonical = `https://open.spotify.com/${link.kind}/${link.id}`;
   const response = await fetchJson(
     `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`
@@ -318,30 +408,46 @@ async function oembedFallback(link) {
     throw new ApiError(502, 'oembed', 'No se pudo leer el enlace de Spotify.');
   }
   const data = await response.json();
+
+  let item = {
+    kind: link.kind,
+    id: link.id,
+    name: data.title || 'Contenido de Spotify',
+    artists: data.author_name ? [data.author_name] : [],
+    owner: '',
+    releaseDate: '',
+    releaseYear: '',
+    totalTracks: 0,
+    label: '',
+    coverUrl: data.thumbnail_url || '',
+    spotifyUrl: canonical,
+    tracks: [],
+    albumName: '',
+  };
+
+  const brainz = await musicBrainzAlbum(link, item.coverUrl);
+  if (brainz) {
+    item = {
+      ...brainz,
+      name: item.name || brainz.name,
+      coverUrl: item.coverUrl || brainz.coverUrl,
+    };
+  }
+
+  let itunes = null;
+  try {
+    itunes = await itunesMatches(item);
+    attachPreviews(item, itunes);
+  } catch {
+    // Las previews y enlaces de compra son un extra: si iTunes falla, seguimos.
+    itunes = null;
+  }
+
   return {
-    source: 'oembed',
-    warning: 'missing_credentials',
-    item: {
-      kind: link.kind,
-      id: link.id,
-      name: data.title || 'Contenido de Spotify',
-      artists: data.author_name ? [data.author_name] : [],
-      owner: '',
-      releaseDate: '',
-      releaseYear: '',
-      totalTracks: 0,
-      label: '',
-      coverUrl: data.thumbnail_url || '',
-      spotifyUrl: canonical,
-      tracks: [],
-      albumName: '',
-    },
-    // Sin lista de canciones todavía se pueden ofrecer búsquedas en tiendas
-    // oficiales para comprar o descargar el álbum legalmente.
-    stores: storeLinks(
-      { kind: link.kind, name: data.title || '', artists: [], albumName: '', spotifyUrl: canonical },
-      null
-    ),
+    source: item.tracks.length ? 'musicbrainz' : 'oembed',
+    warning,
+    item,
+    stores: storeLinks(item, itunes),
   };
 }
 
@@ -359,35 +465,55 @@ export async function analyze(rawUrl) {
   const cached = responseCache.get(cacheKey);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
 
-  const token = await getSpotifyToken();
-  if (!token) {
-    const fallback = await oembedFallback(link);
-    responseCache.set(cacheKey, { at: Date.now(), data: fallback });
-    return fallback;
-  }
-
-  const item =
-    link.kind === 'album'
-      ? await loadAlbum(link.id, token)
-      : link.kind === 'playlist'
-        ? await loadPlaylist(link.id, token)
-        : await loadTrack(link.id, token);
-
-  let itunes = null;
+  let token = null;
+  let problem = null;
   try {
-    itunes = await itunesMatches(item);
-    attachPreviews(item, itunes);
-  } catch {
-    // Las previews y enlaces de compra son un extra: si iTunes falla, seguimos.
-    itunes = null;
+    token = await getSpotifyToken();
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    problem = 'restricted';
   }
 
-  const data = {
-    source: 'spotify',
-    item,
-    stores: storeLinks(item, itunes),
-  };
+  let item = null;
+  if (token) {
+    try {
+      item =
+        link.kind === 'album'
+          ? await loadAlbum(link.id, token)
+          : link.kind === 'playlist'
+            ? await loadPlaylist(link.id, token)
+            : await loadTrack(link.id, token);
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      if (err.code === 'spotify_premium') problem = 'premium';
+      else if (['spotify_forbidden', 'spotify_credentials', 'network', 'timeout'].includes(err.code)) {
+        problem = 'restricted';
+      } else {
+        throw err;
+      }
+    }
+  }
 
+  if (item) {
+    let itunes = null;
+    try {
+      itunes = await itunesMatches(item);
+      attachPreviews(item, itunes);
+    } catch {
+      itunes = null;
+    }
+    const data = { source: 'spotify', item, stores: storeLinks(item, itunes) };
+    responseCache.set(cacheKey, { at: Date.now(), data });
+    return data;
+  }
+
+  const warning =
+    problem === 'premium'
+      ? 'spotify_premium'
+      : problem === 'restricted'
+        ? 'spotify_restricted'
+        : 'missing_credentials';
+  const data = await publicFallback(link, warning);
   responseCache.set(cacheKey, { at: Date.now(), data });
   return data;
 }

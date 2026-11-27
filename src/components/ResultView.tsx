@@ -86,6 +86,11 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
                   <BadgeCheck className="h-3.5 w-3.5" />
                   Metadatos oficiales
                 </span>
+              ) : data.source === 'musicbrainz' ? (
+                <span className="pill border-amber-400/20 bg-amber-400/10 text-amber-200">
+                  <Radio className="h-3.5 w-3.5" />
+                  MusicBrainz
+                </span>
               ) : (
                 <span className="pill border-amber-400/20 bg-amber-400/10 text-amber-200">
                   <Radio className="h-3.5 w-3.5" />
@@ -144,29 +149,60 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
         </div>
       </div>
 
-      {data.warning === 'missing_credentials' && (
+      {data.warning && (
         <div className="mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-sm">
-          <p className="flex items-center gap-2 font-medium text-amber-100">
-            <AlertTriangle className="h-4 w-4" />
-            Faltan las credenciales de Spotify en el servidor
-          </p>
-          <p className="mt-1.5 text-amber-100/70">
-            Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para
-            comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega{' '}
-            <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
-            <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code>. Crea
-            una app gratis en{' '}
-            <a
-              href="https://developer.spotify.com/dashboard"
-              target="_blank"
-              rel="noreferrer"
-              className="underline decoration-amber-300/40 underline-offset-2 hover:text-amber-50"
-            >
-              developer.spotify.com
-            </a>{' '}
-            y agrégalas al archivo <code className="rounded bg-black/30 px-1.5 py-0.5">.env</code> (o
-            en Vercel → Settings → Environment Variables).
-          </p>
+          {data.warning === 'spotify_premium' ? (
+            <>
+              <p className="flex items-center gap-2 font-medium text-amber-100">
+                <AlertTriangle className="h-4 w-4" />
+                Spotify exige Premium en la cuenta dueña de la app
+              </p>
+              <p className="mt-1.5 text-amber-100/70">
+                La API de Spotify respondió 403 porque la cuenta que creó la app no tiene Premium
+                activo. Esta ficha se leyó de MusicBrainz y los enlaces de compra de iTunes y las
+                tiendas. Si activas Premium en esa cuenta, la app usará Spotify automáticamente.
+              </p>
+            </>
+          ) : data.warning === 'spotify_restricted' ? (
+            <>
+              <p className="flex items-center gap-2 font-medium text-amber-100">
+                <AlertTriangle className="h-4 w-4" />
+                No se pudo usar la API de Spotify
+              </p>
+              <p className="mt-1.5 text-amber-100/70">
+                Spotify rechazó las credenciales o no respondió. Esta ficha viene de MusicBrainz e
+                iTunes, y las tiendas de abajo siguen funcionando. Revisa{' '}
+                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
+                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code> en
+                el archivo <code className="rounded bg-black/30 px-1.5 py-0.5">.env</code>.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="flex items-center gap-2 font-medium text-amber-100">
+                <AlertTriangle className="h-4 w-4" />
+                Faltan las credenciales de Spotify en el servidor
+              </p>
+              <p className="mt-1.5 text-amber-100/70">
+                Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para
+                comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega{' '}
+                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
+                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code>.
+                Crea una app gratis en{' '}
+                <a
+                  href="https://developer.spotify.com/dashboard"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline decoration-amber-300/40 underline-offset-2 hover:text-amber-50"
+                >
+                  developer.spotify.com
+                </a>{' '}
+                y agrégalas al archivo{' '}
+                <code className="rounded bg-black/30 px-1.5 py-0.5">.env</code> (o en Vercel →
+                Settings → Environment Variables).
+              </p>
+            </>
+          )}
         </div>
       )}
 
@@ -262,7 +298,9 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
           <p className="px-5 py-10 text-center text-sm text-zinc-500">
             {data.warning === 'missing_credentials'
               ? 'La lista de canciones necesita credenciales de Spotify. Mientras tanto, usa las tiendas de abajo para comprar o descargar el álbum.'
-              : 'Este contenido no tiene canciones disponibles.'}
+              : data.warning
+                ? 'No encontramos este álbum en MusicBrainz. Prueba con otro enlace o compra desde las tiendas de abajo.'
+                : 'Este contenido no tiene canciones disponibles.'}
           </p>
         )}
       </div>

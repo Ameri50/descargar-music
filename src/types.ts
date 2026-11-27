@@ -35,8 +35,8 @@ export interface StoreLink {
 }
 
 export interface AnalyzeResponse {
-  source: 'spotify' | 'oembed';
-  warning?: 'missing_credentials';
+  source: 'spotify' | 'musicbrainz' | 'oembed';
+  warning?: 'missing_credentials' | 'spotify_premium' | 'spotify_restricted';
   item: Item;
   stores: StoreLink[];
 }

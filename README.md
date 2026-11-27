@@ -12,9 +12,17 @@ cp .env.example .env   # añade tus credenciales de Spotify
 npm run dev            # http://localhost:5173
 ```
 
-Sin credenciales la app funciona en **modo básico**: usa el endpoint público de oEmbed de Spotify y muestra nombre, portada y búsquedas en tiendas oficiales (Apple Music, Amazon, Qobuz, Bandcamp, Deezer), pero sin lista de canciones ni previews. Para desbloquear la lista exacta y las previews hay que añadir las credenciales (gratis).
+Sin credenciales (o si Spotify las rechaza) la app usa un respaldo público: **MusicBrainz** enlaza el álbum de Spotify con su ficha y devuelve la lista de canciones, artistas y sello; **iTunes** aporta previews de 30 s y enlaces oficiales de compra. Si el álbum no está en MusicBrainz, se muestra solo título, portada y búsquedas en tiendas oficiales (Apple Music, Amazon, Qobuz, Bandcamp, Deezer).
 
 > MusicLink **no descarga audio de Spotify**. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
+
+### Nota sobre Spotify Premium
+
+Desde 2025 la Web API de Spotify responde **403** a las apps en modo desarrollo si la cuenta dueña de la app no tiene **Premium activo**:
+
+> Active premium subscription required for the owner of the app.
+
+Si eso ocurre, MusicLink no se rompe: lo detecta y sirve la ficha desde MusicBrainz + iTunes. En cuanto la cuenta tenga Premium, la app vuelve a usar Spotify automáticamente.
 
 ## Cómo obtener las credenciales de Spotify
 
@@ -58,8 +66,8 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 
 ```jsonc
 {
-  "source": "spotify",          // "oembed" si no hay credenciales
-  "warning": "missing_credentials", // solo en modo básico
+  "source": "spotify",          // "spotify" | "musicbrainz" | "oembed"
+  "warning": "spotify_premium", // "missing_credentials" | "spotify_premium" | "spotify_restricted"
   "item": {
     "kind": "album",            // album | playlist | track
     "id": "4Gqg391dMB9BA7pPW331Ag",
@@ -92,6 +100,8 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 ```
 
 Errores: `400 invalid_link`, `404 not_found`, `429 rate_limited`, `502 spotify_credentials`, `502 spotify_error`, `502 oembed`, `502 network`, `504 timeout`, `500 internal`. Todos devuelven `{ code, message }`.
+
+Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "musicbrainz"` o `"oembed"` y un `warning` que la interfaz explica.
 
 ## Fuentes de descarga / compra
 
@@ -133,12 +143,13 @@ O desde el panel de Vercel: importa el repo de GitHub, framework **Vite**, build
 ├── server/
 │   ├── handler.js         # Handler HTTP compartido (dev, Node y Vercel)
 │   ├── index.mjs          # Servidor Node de producción: dist/ + API
-│   └── spotify.js         # Spotify Web API, iTunes, tiendas y caché
+│   └── spotify.js         # Spotify Web API, MusicBrainz, iTunes, tiendas y caché
 ├── src/
 │   ├── App.tsx            # Orquestación: búsqueda, historial, previews
 │   ├── components/        # SearchForm, ResultView, HistoryPanel, PreviewBar
 │   └── lib/               # api, format, history
 ├── vite.config.ts         # React + middleware /api/resolve en dev
+├── vercel.json            # maxDuration de la función serverless
 └── .env.example
 ```
 

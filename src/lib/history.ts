@@ -1,4 +1,4 @@
-import type { Kind } from '../types';
+import type { AnalyzeResponse, Kind } from '../types';
 
 export interface HistoryEntry {
   url: string;
@@ -7,7 +7,7 @@ export interface HistoryEntry {
   artists: string[];
   coverUrl: string;
   at: number;
-  source: 'spotify' | 'oembed';
+  source: AnalyzeResponse['source'];
 }
 
 const KEY = 'musiclink-history-v1';
