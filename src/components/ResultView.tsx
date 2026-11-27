@@ -134,6 +134,15 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               )}
             </div>
 
+            {data.source !== 'spotify' && item.kind === 'playlist' && item.tracks.length >= 100 && (
+              <p className="mt-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-xs leading-relaxed text-amber-100/80">
+                Este servidor lista hasta <strong>100 canciones</strong> por playlist (reproductor
+                público de Spotify). Con la API oficial (credenciales + cuenta Premium) se listan
+                hasta <strong>2000</strong>. La playlist completa se escucha en el reproductor de
+                Spotify de abajo.
+              </p>
+            )}
+
             <h2 className="mt-3 text-balance text-2xl font-semibold tracking-tight sm:text-4xl">
               {item.name}
             </h2>
@@ -155,7 +164,7 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                 className="btn-accent px-5 py-2.5 text-sm"
               >
                 <ExternalLink className="h-4 w-4" />
-                Abrir en Spotify
+                Escuchar completa
               </a>
               <button
                 type="button"
@@ -195,6 +204,10 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               Con tu cuenta de Spotify suenan las canciones completas. MusicLink no extrae el audio.
             </p>
           </div>
+          <p className="mt-2 text-xs text-zinc-500">
+            Si solo suena un fragmento de 30 s, inicia sesión en Spotify dentro del reproductor: es
+            el límite de Spotify para invitados.
+          </p>
           <iframe
             title={`Reproductor de Spotify: ${item.name}`}
             src={spotifyEmbedUrl}
@@ -345,8 +358,8 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                           target="_blank"
                           rel="noreferrer"
                           className="icon-btn"
-                          title="Abrir en Spotify"
-                          aria-label={`Abrir ${track.name} en Spotify`}
+                          title="Escuchar completa en Spotify"
+                          aria-label={`Escuchar ${track.name} completa en Spotify`}
                         >
                           <ExternalLink className="h-4 w-4" />
                         </a>
