@@ -12,11 +12,11 @@ cp .env.example .env   # añade tus credenciales de Spotify
 npm run dev            # http://localhost:5173
 ```
 
-Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público (embed) de Spotify**: incluye la lista completa de temas, artistas, duraciones y previews de 30 s, también para **playlists** (hasta 100 canciones por lista). Si el embed no responde, el respaldo es **MusicBrainz** (álbumes enlazados a Spotify) y después **Deezer**: cuando hay una única coincidencia exacta se carga directamente y, si hay varias, aparece un selector para elegir el álbum. **iTunes** aporta previews y enlaces oficiales de compra para álbumes.
+Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público (embed) de Spotify**: incluye la lista de temas, artistas, duraciones y previews de 30 s, también para **playlists** (hasta 100 canciones por lista). Con la API oficial (cuenta con Premium) se cargan hasta **2000 canciones** por playlist. Si el embed no responde, el respaldo es **MusicBrainz** (álbumes enlazados a Spotify) y después **Deezer**: cuando hay una única coincidencia exacta se carga directamente y, si hay varias, aparece un selector para elegir el álbum. **iTunes** aporta previews y enlaces oficiales de compra para álbumes.
 
 > En una playlist la sección de tiendas se sustituye por "Escuchar en streaming" (Spotify y Deezer): las playlists no se compran, y cada canción tiene su preview de 30 s.
 
-> MusicLink **no descarga audio de Spotify**. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
+> MusicLink **no descarga audio de Spotify** ni reproduce canciones completas fuera de Spotify. En la app solo suenan los **previews oficiales de 30 s**; para escuchar la canción completa se abre en Spotify. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
 
 ### Nota sobre Spotify Premium
 

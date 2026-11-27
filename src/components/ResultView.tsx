@@ -337,7 +337,11 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
           </ul>
           {item.kind === 'playlist' && item.tracks.length >= 100 && (
             <p className="border-t border-white/5 px-5 py-3 text-xs text-zinc-500">
-              El reproductor público de Spotify muestra hasta 100 canciones por playlist.
+              {data.source === 'spotify'
+                ? item.tracks.length >= 2000
+                  ? 'Se cargan hasta 2000 canciones por playlist: esta lista se cortó en 2000.'
+                  : 'Se cargan hasta 2000 canciones por playlist.'
+                : 'El reproductor público de Spotify muestra hasta 100 canciones por playlist; con la API oficial (cuenta con Premium) se cargan hasta 2000.'}
             </p>
           )}
         </>

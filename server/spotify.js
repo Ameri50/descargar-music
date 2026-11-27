@@ -5,7 +5,8 @@ const DEEZER_API = 'https://api.deezer.com';
 
 const TOKEN_SAFETY_MS = 60_000;
 const CACHE_TTL_MS = 10 * 60_000;
-const MAX_PAGES = 6;
+const MAX_PAGES = 20;
+const MAX_TRACKS = 2000;
 
 let tokenCache = null;
 const responseCache = new Map();
@@ -156,7 +157,7 @@ async function loadAlbum(id, token) {
   let items = album.tracks?.items || [];
   let next = album.tracks?.next;
 
-  for (let page = 1; next && page < MAX_PAGES; page += 1) {
+  for (let page = 1; next && page < MAX_PAGES && items.length < MAX_TRACKS; page += 1) {
     const extra = await spotifyGet(next.replace(SPOTIFY_API, ''), token);
     items = items.concat(extra.items || []);
     next = extra.next;
@@ -164,7 +165,10 @@ async function loadAlbum(id, token) {
 
   return mapAlbum(
     album,
-    items.filter((t) => t && t.type !== 'episode').map(mapTrackItem)
+    items
+      .filter((t) => t && t.type !== 'episode')
+      .slice(0, MAX_TRACKS)
+      .map(mapTrackItem)
   );
 }
 
@@ -181,6 +185,7 @@ async function loadPlaylist(id, token) {
 
   const tracks = [];
   for (const entry of items) {
+    if (tracks.length >= MAX_TRACKS) break;
     const track = entry?.track;
     if (!track || track.type === 'episode' || !track.name) continue;
     tracks.push(mapTrackItem(track, tracks.length));
