@@ -163,10 +163,26 @@ export default function ResultView({ data }: Props) {
               Con tu cuenta de Spotify suenan las canciones completas. MusicLink no extrae el audio.
             </p>
           </div>
-          <p className="mt-2 text-xs text-zinc-500">
+          <p className="mt-2 hidden text-xs text-zinc-500 sm:block">
             Si solo suena un fragmento de 30 s, inicia sesión en Spotify dentro del reproductor: es
             el límite de Spotify para invitados.
           </p>
+          <div className="mt-3 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.07] p-3 sm:hidden">
+            <p className="text-xs leading-relaxed text-emerald-100/90">
+              En el móvil el navegador no comparte tu sesión de Spotify con este reproductor: Spotify
+              reproduce la marca <b className="font-semibold">Muestra</b> (30 s) y cambia la barra de
+              progreso por un anillo. Para escuchar el álbum completo, ábrelo en la app de Spotify.
+            </p>
+            <a
+              href={item.spotifyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-accent mt-2 w-full justify-center py-2.5 text-sm"
+            >
+              <ExternalLink className="h-4 w-4" />
+              Abrir en la app de Spotify
+            </a>
+          </div>
           <iframe
             title={`Reproductor de Spotify: ${item.name}`}
             src={spotifyEmbedUrl}
