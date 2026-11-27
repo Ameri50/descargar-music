@@ -62,6 +62,16 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
 
   const totalMs = item.tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
+  const spotifyEmbedUrl = (() => {
+    const match = item.spotifyUrl.match(
+      /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(album|playlist|track)\/([a-zA-Z0-9]{10,})/i
+    );
+    const kind = match?.[1]?.toLowerCase();
+    const id = match?.[2] || (/^[a-zA-Z0-9]{10,}$/.test(item.id) ? item.id : '');
+    if (!kind || !id) return '';
+    return `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`;
+  })();
+
   return (
     <section className="animate-rise">
       <div className="glass relative overflow-hidden rounded-3xl p-5 sm:p-7">
@@ -174,6 +184,30 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
         </div>
       </div>
 
+      {spotifyEmbedUrl && (
+        <div className="glass mt-4 rounded-3xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="flex items-center gap-2 text-sm font-medium text-zinc-200">
+              <Disc3 className="h-4 w-4 text-emerald-300" />
+              Reproductor oficial de Spotify
+            </p>
+            <p className="text-xs text-zinc-500">
+              Con tu cuenta de Spotify suenan las canciones completas. MusicLink no extrae el audio.
+            </p>
+          </div>
+          <iframe
+            title={`Reproductor de Spotify: ${item.name}`}
+            src={spotifyEmbedUrl}
+            width="100%"
+            height={item.kind === 'track' ? 152 : 352}
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+            className="mt-3 block w-full rounded-2xl"
+            style={{ border: 0 }}
+          />
+        </div>
+      )}
+
       {data.warning && (
         <div className="mt-4 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-4 text-sm">
           {data.warning === 'spotify_premium' ? (
@@ -219,7 +253,7 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               <p className="mt-1.5 text-amber-100/70">
                 {item.tracks.length > 0
                   ? data.source === 'spotify_embed'
-                    ? 'La API oficial no está disponible en este servidor, pero estas canciones vienen del reproductor público de Spotify: mismos títulos, artistas y duraciones. Toca el botón de cada canción para escuchar su preview de 30 s; para la reproducción completa, abre Spotify. Para usar la API oficial agrega '
+                    ? 'La API oficial no está disponible en este servidor, pero estas canciones vienen del reproductor público de Spotify: mismos títulos, artistas y duraciones. Toca el botón de cada canción para escuchar su preview de 30 s; para las canciones completas usa el reproductor oficial de arriba o abre Spotify. Para usar la API oficial agrega '
                     : `Las canciones se leyeron de ${sourceLabel}; las tiendas de abajo sirven para comprar o descargar el álbum legalmente. Para los datos exactos de Spotify (y playlists) agrega `
                   : hasCandidates
                     ? 'Encontramos varias coincidencias en Deezer. Elige la correcta abajo para cargar canciones, previews y enlaces de compra. Para los datos exactos de Spotify agrega '
@@ -341,7 +375,7 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                 ? item.tracks.length >= 2000
                   ? 'Se cargan hasta 2000 canciones por playlist: esta lista se cortó en 2000.'
                   : 'Se cargan hasta 2000 canciones por playlist.'
-                : 'El reproductor público de Spotify muestra hasta 100 canciones por playlist; con la API oficial (cuenta con Premium) se cargan hasta 2000.'}
+                : 'La lista muestra hasta 100 canciones (límite del reproductor público de Spotify), pero el reproductor oficial de arriba reproduce la playlist completa. Con la API oficial (cuenta con Premium) se listan hasta 2000.'}
             </p>
           )}
         </>
