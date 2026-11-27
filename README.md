@@ -1,8 +1,8 @@
 # MusicLink Downloader
 
-Analiza enlaces de Spotify y muéstralos como una ficha completa: portada, artistas, año, número de canciones, duración y lista de temas con previews oficiales de 30 segundos, además de enlaces a tiendas autorizadas para comprar o descargar la música legalmente.
+Analiza enlaces de Spotify y muéstralos como una ficha completa: portada, artistas, año, número de canciones, duración total y el **reproductor oficial de Spotify incrustado** para escucharlo completo con una cuenta de Spotify.
 
-> **Aviso legal.** Esta app **no descarga ni convierte el audio protegido de Spotify**. Spotify no permite extraer su audio. Lo que hace es leer los metadatos públicos del catálogo con la API oficial y ofrecer previews oficiales de iTunes/Apple Music y enlaces de compra en tiendas legales.
+> **Aviso legal.** Esta app **no descarga ni convierte el audio protegido de Spotify**. Spotify no permite extraer su audio. Lo que hace es leer los metadatos públicos del catálogo con la API oficial y mostrar el reproductor oficial de Spotify: el audio siempre lo sirve Spotify, nunca esta app.
 
 ## Demo local
 
@@ -12,11 +12,11 @@ cp .env.example .env   # añade tus credenciales de Spotify
 npm run dev            # http://localhost:5173
 ```
 
-Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público (embed) de Spotify**: incluye la lista de temas, artistas, duraciones y previews de 30 s, también para **playlists** (hasta 100 canciones por lista). Con la API oficial (cuenta con Premium) se cargan hasta **2000 canciones** por playlist. Si el embed no responde, el respaldo es **MusicBrainz** (álbumes enlazados a Spotify) y después **Deezer**: cuando hay una única coincidencia exacta se carga directamente y, si hay varias, aparece un selector para elegir el álbum. **iTunes** aporta previews y enlaces oficiales de compra para álbumes.
+Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público (embed) de Spotify**: obtiene artistas, duraciones y hasta 100 canciones por álbum o playlist. Con la API oficial (cuenta con Premium) se cargan hasta **2000 canciones** por playlist. Si el embed no responde, el respaldo es **MusicBrainz** (álbumes enlazados a Spotify) y después **Deezer**. **iTunes** aporta metadatos y previews adicionales.
 
-> En una **playlist** la ficha muestra la portada, el **reproductor oficial de Spotify incrustado** y los botones para escucharla completa: no se muestra la lista de canciones ni la sección de tiendas. El reproductor (también disponible en álbumes y canciones) reproduce completo dentro de la página con una cuenta de Spotify, sin que MusicLink extraiga audio, y cubre la playlist entera aunque la API pública solo exponga 100 canciones.
+> **Todas las fichas** (álbum, playlist o canción) se muestran igual: portada, etiquetas, título, artistas, botones de escucha y copia, y el **reproductor oficial de Spotify incrustado**. No hay lista de canciones propia ni sección de tiendas: el reproductor cubre el contenido completo (hasta 100 canciones desde el embed público; la playlist entera con la API oficial).
 
-> MusicLink **no descarga audio de Spotify** ni extrae canciones completas. Los **previews oficiales de 30 s** suenan dentro de la app, y las canciones completas se escuchan con el **reproductor oficial de Spotify incrustado** (o abriendo Spotify): el audio siempre lo sirve Spotify, nunca esta app. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
+> MusicLink **no descarga audio de Spotify** ni extrae canciones completas. Todo el audio lo sirve Spotify a través de su **reproductor oficial incrustado** (con una cuenta de Spotify suenan las canciones completas; para invitados Spotify limita a fragmentos de 30 s). Si quieres la música en tu dispositivo, usa el botón de Spotify o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
 
 ### Nota sobre Spotify Premium
 
@@ -106,17 +106,11 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 
 Errores: `400 invalid_link`, `404 not_found`, `429 rate_limited`, `502 spotify_credentials`, `502 spotify_error`, `502 oembed`, `502 network`, `504 timeout`, `500 internal`. Todos devuelven `{ code, message }`.
 
-Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "spotify_embed"`, `"musicbrainz"`, `"deezer"` o `"oembed"` y un `warning` que la interfaz explica. Si hay varias coincidencias en Deezer, la respuesta incluye `candidates` para que el usuario elija; el frontend carga el elegido con `GET /api/resolve?mode=deezer&id=<deezer-id>&url=<enlace-spotify>`.
+Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "spotify_embed"`, `"musicbrainz"`, `"deezer"` o `"oembed"`. Si hay varias coincidencias en Deezer, la respuesta incluye `candidates` y el handler acepta `GET /api/resolve?mode=deezer&id=<deezer-id>&url=<enlace-spotify>`, pero la interfaz ya no muestra el selector: la ficha usa el reproductor oficial.
 
-## Fuentes de descarga / compra
+## Enlaces de tiendas
 
-Para cada álbum, playlist o canción se generan enlaces a:
-
-- **Apple Music / iTunes**: si la búsqueda en iTunes encuentra el disco, se enlaza a la ficha oficial y se añaden previews de 30 s.
-- **Amazon Music**, **Qobuz**, **Bandcamp** y **Deezer**: búsqueda directa por artista y título.
-- **Spotify**: ficha original (streaming legal).
-
-La app muestra una insignia **Oficial** cuando el enlace viene de la API de iTunes y no de una búsqueda por texto.
+El endpoint sigue calculando `stores` y `track.storeUrl` (Apple Music/iTunes, Amazon Music, Qobuz, Bandcamp, Deezer y Spotify) por si quieres consumirlos desde otra interfaz; la ficha de MusicLink ya no muestra la sección de tiendas.
 
 ## Despliegue en Vercel
 
@@ -150,8 +144,8 @@ O desde el panel de Vercel: importa el repo de GitHub, framework **Vite**, build
 │   ├── index.mjs          # Servidor Node de producción: dist/ + API
 │   └── spotify.js         # Spotify Web API, MusicBrainz, Deezer, iTunes, tiendas y caché
 ├── src/
-│   ├── App.tsx            # Orquestación: búsqueda, historial, previews
-│   ├── components/        # SearchForm, ResultView, HistoryPanel, PreviewBar
+│   ├── App.tsx            # Orquestación: búsqueda, historial
+│   ├── components/        # SearchForm, ResultView, HistoryPanel
 │   └── lib/               # api, format, history
 ├── vite.config.ts         # React + middleware /api/resolve en dev
 ├── vercel.json            # maxDuration de la función serverless

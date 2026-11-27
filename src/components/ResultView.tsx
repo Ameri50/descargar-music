@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  ArrowUpRight,
   BadgeCheck,
   Check,
   Copy,
@@ -8,32 +7,20 @@ import {
   Download,
   ExternalLink,
   ListMusic,
-  Loader2,
   Music2,
-  Pause,
-  Play,
   Radio,
-  ShoppingBag,
-  ShoppingCart,
   Timer,
 } from 'lucide-react';
-import type { AnalyzeResponse, Track } from '../types';
-import { downloadCsv, formatDuration, formatTotal, KIND_LABEL } from '../lib/format';
+import type { AnalyzeResponse } from '../types';
+import { downloadCsv, formatTotal, KIND_LABEL } from '../lib/format';
 
 interface Props {
   data: AnalyzeResponse;
-  playingId: string | null;
-  onPreview: (track: Track) => void;
-  onPickDeezer?: (id: string) => void;
-  picking?: boolean;
 }
 
-export default function ResultView({ data, playingId, onPreview, onPickDeezer, picking }: Props) {
+export default function ResultView({ data }: Props) {
   const { item } = data;
   const [copied, setCopied] = useState('');
-  const [chosen, setChosen] = useState('');
-
-  const hasCandidates = Boolean(data.candidates?.length);
 
   const copy = async (value: string, key: string) => {
     try {
@@ -43,12 +30,6 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
       setCopied('error');
     }
     window.setTimeout(() => setCopied(''), 1600);
-  };
-
-  const pick = (id: string) => {
-    if (!onPickDeezer || picking) return;
-    setChosen(id);
-    onPickDeezer(id);
   };
 
   const totalMs = item.tracks.reduce((sum, track) => sum + track.durationMs, 0);
@@ -160,12 +141,6 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                 )}
                 {copied === 'spotify' ? 'Copiado' : 'Copiar enlace'}
               </button>
-              {item.kind !== 'playlist' && (
-                <a href="#tiendas" className="btn-ghost">
-                  <ShoppingBag className="h-4 w-4" />
-                  Comprar o descargar
-                </a>
-              )}
               {item.tracks.length > 0 && (
                 <button type="button" className="btn-ghost" onClick={() => downloadCsv(item)}>
                   <Download className="h-4 w-4" />
@@ -202,196 +177,6 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
             className="mt-3 block w-full rounded-2xl"
             style={{ border: 0 }}
           />
-        </div>
-      )}
-
-      {item.kind !== 'playlist' && (
-        <div className="mt-6 overflow-hidden rounded-3xl border border-white/10 bg-white/[0.03]">
-        <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-200">
-            <ListMusic className="h-4 w-4 text-emerald-300" />
-            Canciones
-          </h3>
-          <span className="text-xs text-zinc-500">{item.tracks.length || '—'}</span>
-        </div>
-
-        {item.tracks.length ? (
-          <>
-            <ul>
-            {item.tracks.map((track, index) => {
-              const isPlaying = playingId === track.id;
-              return (
-                <li
-                  key={`${track.id}-${index}`}
-                  className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-white/[0.04] px-3 py-3 transition last:border-0 hover:bg-white/[0.035] sm:px-5"
-                >
-                  <span className="text-right text-xs tabular-nums text-zinc-500">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className={`truncate text-sm font-medium ${isPlaying ? 'text-emerald-300' : 'text-zinc-100'}`}>
-                      {track.name}
-                    </p>
-                    <p className="truncate text-xs text-zinc-500">
-                      {track.artists.join(', ') || 'Artista desconocido'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-0.5 sm:gap-1.5">
-                    <span className="mr-1 text-xs tabular-nums text-zinc-500">
-                      {formatDuration(track.durationMs)}
-                    </span>
-                    {track.previewUrl && (
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() => onPreview(track)}
-                        title={isPlaying ? 'Detener preview' : 'Preview oficial de 30 s'}
-                        aria-label={isPlaying ? 'Detener preview' : `Escuchar preview de ${track.name}`}
-                      >
-                        {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                      </button>
-                    )}
-                    {track.spotifyUrl && (
-                      <>
-                        <button
-                          type="button"
-                          className="icon-btn hidden sm:inline-flex"
-                          onClick={() => copy(track.spotifyUrl, track.id)}
-                          title="Copiar enlace de Spotify"
-                          aria-label={`Copiar enlace de ${track.name}`}
-                        >
-                          {copied === track.id ? (
-                            <Check className="h-4 w-4 text-emerald-300" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                        </button>
-                        <a
-                          href={track.spotifyUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="icon-btn"
-                          title="Escuchar completa en Spotify"
-                          aria-label={`Escuchar ${track.name} completa en Spotify`}
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                        </a>
-                      </>
-                    )}
-                    {track.storeUrl && (
-                      <a
-                        href={track.storeUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="icon-btn"
-                        title="Comprar o descargar en iTunes"
-                        aria-label={`Comprar o descargar ${track.name} en iTunes`}
-                      >
-                        <ShoppingCart className="h-4 w-4" />
-                      </a>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-        ) : hasCandidates ? (
-          <div className="px-4 py-5 sm:px-5">
-            <p className="text-sm text-zinc-400">
-              Encontramos {data.candidates!.length} álbumes con ese nombre en Deezer. Elige el correcto
-              para cargar canciones, previews y enlaces de compra.
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {data.candidates!.map((candidate) => {
-                const busy = picking && chosen === candidate.id;
-                return (
-                  <button
-                    key={candidate.id}
-                    type="button"
-                    onClick={() => pick(candidate.id)}
-                    disabled={picking}
-                    className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-left transition hover:border-emerald-400/30 hover:bg-emerald-400/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-emerald-500/25 to-emerald-950/40">
-                      {candidate.coverUrl ? (
-                        <img
-                          src={candidate.coverUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <Music2 className="h-5 w-5 text-emerald-200/70" />
-                      )}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-zinc-100">
-                        {candidate.title}
-                      </span>
-                      <span className="block truncate text-xs text-zinc-500">
-                        {candidate.artist || 'Artista desconocido'}
-                        {candidate.tracks ? ` · ${candidate.tracks} canciones` : ''}
-                      </span>
-                    </span>
-                    {busy ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-300" />
-                    ) : (
-                      <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 transition group-hover:text-emerald-300" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <p className="px-5 py-10 text-center text-sm text-zinc-500">
-            {data.warning === 'missing_credentials'
-              ? 'La lista de canciones necesita credenciales de Spotify. Mientras tanto, usa las tiendas de abajo para comprar o descargar el álbum.'
-              : data.warning
-                ? 'No encontramos este álbum en MusicBrainz ni en Deezer. Prueba con otro enlace o compra desde las tiendas de abajo.'
-                : 'Este contenido no tiene canciones disponibles.'}
-          </p>
-        )}
-        </div>
-      )}
-
-      {item.kind !== 'playlist' && (
-        <div id="tiendas" className="mt-8 scroll-mt-6">
-        <div className="mb-4">
-          <h3 className="flex items-center gap-2 text-lg font-semibold">
-            <ShoppingBag className="h-5 w-5 text-emerald-300" />
-            Comprar o descargar
-          </h3>
-          <p className="mt-1 text-sm text-zinc-500">
-            Tiendas oficiales para conseguir el audio. MusicLink no extrae ni convierte el audio
-            protegido de Spotify.
-          </p>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {data.stores.map((store) => (
-            <a
-              key={store.name}
-              href={store.url}
-              target="_blank"
-              rel="noreferrer"
-              className="group rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition hover:border-emerald-400/30 hover:bg-emerald-400/[0.06]"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="flex items-center gap-2 text-sm font-medium text-zinc-100">
-                    {store.name}
-                    {store.official && (
-                      <BadgeCheck className="h-4 w-4 text-emerald-300" aria-label="Oficial" />
-                    )}
-                  </p>
-                  {store.note && <p className="mt-1 text-xs text-zinc-500">{store.note}</p>}
-                </div>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 transition group-hover:text-emerald-300" />
-              </div>
-            </a>
-          ))}
-        </div>
         </div>
       )}
     </section>

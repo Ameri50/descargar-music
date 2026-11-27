@@ -33,8 +33,3 @@ async function request(path: string): Promise<AnalyzeResponse> {
 export function analyzeLink(url: string): Promise<AnalyzeResponse> {
   return request(`/api/resolve?url=${encodeURIComponent(url)}`);
 }
-
-export function loadDeezerAlbum(id: string, spotifyUrl: string): Promise<AnalyzeResponse> {
-  const params = new URLSearchParams({ mode: 'deezer', id, url: spotifyUrl });
-  return request(`/api/resolve?${params.toString()}`);
-}

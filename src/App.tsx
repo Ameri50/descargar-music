@@ -2,19 +2,18 @@ import { useCallback, useRef, useState } from 'react';
 import {
   AudioLines,
   BadgeCheck,
+  Disc3,
   ListMusic,
   Link2,
   Play,
   ShieldCheck,
-  ShoppingBag,
 } from 'lucide-react';
 import SearchForm from './components/SearchForm';
 import ResultView from './components/ResultView';
 import HistoryPanel from './components/HistoryPanel';
-import PreviewBar from './components/PreviewBar';
-import { analyzeLink, loadDeezerAlbum } from './lib/api';
+import { analyzeLink } from './lib/api';
 import { clearHistory, loadHistory, pushHistory, type HistoryEntry } from './lib/history';
-import type { AnalyzeResponse, Track } from './types';
+import type { AnalyzeResponse } from './types';
 
 const SPOTIFY_WEB = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:album|playlist|track)\//i;
 const SPOTIFY_URI = /^spotify:(?:album|playlist|track):[A-Za-z0-9]+$/;
@@ -25,41 +24,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
-  const [previewTrack, setPreviewTrack] = useState<Track | null>(null);
-  const [previewPlaying, setPreviewPlaying] = useState(false);
-  const [picking, setPicking] = useState(false);
 
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
-
-  const closePreview = useCallback(() => {
-    const audio = audioRef.current;
-    if (audio) {
-      audio.pause();
-      audio.removeAttribute('src');
-    }
-    setPreviewTrack(null);
-    setPreviewPlaying(false);
-  }, []);
-
-  const handlePreview = useCallback(
-    (track: Track) => {
-      const audio = audioRef.current;
-      if (!audio || !track.previewUrl) return;
-
-      if (previewTrack?.id === track.id) {
-        if (audio.paused) audio.play().catch(() => {});
-        else audio.pause();
-        return;
-      }
-
-      setPreviewTrack(track);
-      audio.src = track.previewUrl;
-      audio.currentTime = 0;
-      audio.play().catch(() => setPreviewPlaying(false));
-    },
-    [previewTrack]
-  );
 
   const analyze = useCallback(
     async (raw: string) => {
@@ -79,7 +45,6 @@ export default function App() {
       setInput(value);
       setBusy(true);
       setError('');
-      closePreview();
 
       try {
         const data = await analyzeLink(value);
@@ -104,38 +69,7 @@ export default function App() {
         setBusy(false);
       }
     },
-    [busy, closePreview]
-  );
-
-  const pickDeezer = useCallback(
-    async (deezerId: string) => {
-      if (!result || picking) return;
-      const spotifyUrl = result.item.spotifyUrl;
-      setPicking(true);
-      setError('');
-      closePreview();
-
-      try {
-        const data = await loadDeezerAlbum(deezerId, spotifyUrl);
-        setResult(data);
-        setHistory((prev) =>
-          pushHistory(prev, {
-            url: spotifyUrl,
-            kind: data.item.kind,
-            name: data.item.name,
-            artists: data.item.artists,
-            coverUrl: data.item.coverUrl,
-            at: Date.now(),
-            source: data.source,
-          })
-        );
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'No se pudo abrir ese álbum de Deezer.');
-      } finally {
-        setPicking(false);
-      }
-    },
-    [closePreview, picking, result]
+    [busy]
   );
 
   return (
@@ -168,7 +102,7 @@ export default function App() {
           <section className="pt-14 sm:pt-20">
             <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-3 py-1 text-xs font-medium text-emerald-200">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Metadatos · Previews · Tiendas oficiales
+              Metadatos · Reproductor oficial
             </p>
             <h1 className="max-w-3xl text-balance text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
               Tu enlace de Spotify,
@@ -178,9 +112,9 @@ export default function App() {
               </span>
             </h1>
             <p className="mt-4 max-w-2xl text-pretty text-[15px] leading-relaxed text-zinc-400 sm:text-base">
-              Pega un enlace de álbum, playlist o canción. MusicLink detecta el contenido, lista las
-              canciones con su duración y te lleva a previews y tiendas autorizadas para conseguir
-              el audio legalmente.
+              Pega un enlace de álbum, playlist o canción. MusicLink detecta el contenido y lo abre
+              con el reproductor oficial de Spotify para que lo escuches completo, con tu cuenta de
+              Spotify, sin salir de la página.
             </p>
 
             <div className="mt-8">
@@ -204,8 +138,8 @@ export default function App() {
               <li className="glass flex items-start gap-3 rounded-2xl p-4">
                 <Play className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                 <span className="text-zinc-400">
-                  <b className="font-medium text-zinc-200">Previews de 30 s</b> cortesía de iTunes
-                  cuando están disponibles.
+                  <b className="font-medium text-zinc-200">Reproductor oficial de Spotify</b>{' '}
+                  incrustado: escucha completo con tu cuenta.
                 </span>
               </li>
               <li className="glass flex items-start gap-3 rounded-2xl p-4">
@@ -221,13 +155,7 @@ export default function App() {
           <div ref={resultRef} className="scroll-mt-6">
             {result ? (
               <div className="pt-12">
-                <ResultView
-                  data={result}
-                  playingId={previewPlaying ? previewTrack?.id ?? null : null}
-                  onPreview={handlePreview}
-                  onPickDeezer={pickDeezer}
-                  picking={picking}
-                />
+                <ResultView data={result} />
               </div>
             ) : (
               <section className="mt-14 grid gap-3 sm:grid-cols-3">
@@ -239,13 +167,13 @@ export default function App() {
                   },
                   {
                     icon: ListMusic,
-                    title: '2 · Revisa el álbum',
-                    text: 'Portada, artistas, año y todas las canciones con su duración.',
+                    title: '2 · Revisa la ficha',
+                    text: 'Portada, artistas, año y total de canciones del álbum o playlist.',
                   },
                   {
-                    icon: ShoppingBag,
-                    title: '3 · Consigue el audio',
-                    text: 'Escucha previews y compra en tiendas oficiales cuando esté disponible.',
+                    icon: Disc3,
+                    title: '3 · Escúchalo completo',
+                    text: 'El reproductor oficial de Spotify suena dentro de la página, sin descargar audio.',
                   },
                 ].map(({ icon: Icon, title, text }) => (
                   <div key={title} className="glass rounded-2xl p-5">
@@ -268,8 +196,8 @@ export default function App() {
 
           <footer className="mt-16 border-t border-white/5 pt-6 text-xs leading-relaxed text-zinc-600">
             <p>
-              MusicLink muestra metadatos públicos, previews oficiales y enlaces a tiendas
-              autorizadas. No descarga, extrae ni convierte el audio protegido de Spotify.
+              MusicLink muestra metadatos públicos y el reproductor oficial de Spotify. No descarga,
+              extrae ni convierte el audio protegido de Spotify.
             </p>
             <p className="mt-2">
               Hecho con React, Vite y la Spotify Web API. Las credenciales viven solo en el servidor.
@@ -278,23 +206,6 @@ export default function App() {
         </main>
       </div>
 
-      {previewTrack && result && (
-        <PreviewBar
-          track={previewTrack}
-          item={result.item}
-          playing={previewPlaying}
-          onToggle={() => handlePreview(previewTrack)}
-          onClose={closePreview}
-        />
-      )}
-
-      <audio
-        ref={audioRef}
-        preload="none"
-        onPlay={() => setPreviewPlaying(true)}
-        onPause={() => setPreviewPlaying(false)}
-        onEnded={() => setPreviewPlaying(false)}
-      />
     </div>
   );
 }
