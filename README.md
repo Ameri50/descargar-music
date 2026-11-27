@@ -12,7 +12,9 @@ cp .env.example .env   # añade tus credenciales de Spotify
 npm run dev            # http://localhost:5173
 ```
 
-Sin credenciales (o si Spotify las rechaza) la app usa un respaldo público: **MusicBrainz** enlaza el álbum de Spotify con su ficha y devuelve la lista de canciones, artistas y sello; **iTunes** aporta previews de 30 s y enlaces oficiales de compra. Si MusicBrainz no encuentra el álbum, MusicLink busca el título en **Deezer**: cuando hay una única coincidencia exacta la carga directamente y, si hay varias (por ejemplo álbumes homónimos), muestra un selector para que elijas la correcta antes de cargar canciones, previews y enlaces de compra.
+Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público (embed) de Spotify**: incluye la lista completa de temas, artistas, duraciones y previews de 30 s, también para **playlists** (hasta 100 canciones por lista). Si el embed no responde, el respaldo es **MusicBrainz** (álbumes enlazados a Spotify) y después **Deezer**: cuando hay una única coincidencia exacta se carga directamente y, si hay varias, aparece un selector para elegir el álbum. **iTunes** aporta previews y enlaces oficiales de compra para álbumes.
+
+> En una playlist la sección de tiendas se sustituye por "Escuchar en streaming" (Spotify y Deezer): las playlists no se compran, y cada canción tiene su preview de 30 s.
 
 > MusicLink **no descarga audio de Spotify**. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
 
@@ -66,7 +68,7 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 
 ```jsonc
 {
-  "source": "spotify",          // "spotify" | "musicbrainz" | "deezer" | "oembed"
+  "source": "spotify",          // "spotify" | "spotify_embed" | "musicbrainz" | "deezer" | "oembed"
   "warning": "spotify_premium", // "missing_credentials" | "spotify_premium" | "spotify_restricted"
   "item": {
     "kind": "album",            // album | playlist | track
@@ -104,7 +106,7 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 
 Errores: `400 invalid_link`, `404 not_found`, `429 rate_limited`, `502 spotify_credentials`, `502 spotify_error`, `502 oembed`, `502 network`, `504 timeout`, `500 internal`. Todos devuelven `{ code, message }`.
 
-Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "musicbrainz"`, `"deezer"` o `"oembed"` y un `warning` que la interfaz explica. Si hay varias coincidencias en Deezer, la respuesta incluye `candidates` para que el usuario elija; el frontend carga el elegido con `GET /api/resolve?mode=deezer&id=<deezer-id>&url=<enlace-spotify>`.
+Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "spotify_embed"`, `"musicbrainz"`, `"deezer"` o `"oembed"` y un `warning` que la interfaz explica. Si hay varias coincidencias en Deezer, la respuesta incluye `candidates` para que el usuario elija; el frontend carga el elegido con `GET /api/resolve?mode=deezer&id=<deezer-id>&url=<enlace-spotify>`.
 
 ## Fuentes de descarga / compra
 

@@ -273,6 +273,17 @@ function attachPreviews(item, itunes) {
 }
 
 function storeLinks(item, itunes, deezerUrl = '') {
+  if (item.kind === 'playlist') {
+    return [
+      { name: 'Spotify', url: item.spotifyUrl, note: 'Escucha la playlist completa.' },
+      {
+        name: 'Deezer',
+        url: `https://www.deezer.com/search/${encodeURIComponent(item.name)}`,
+        note: 'Busca estas canciones en Deezer.',
+      },
+    ];
+  }
+
   const artist = item.artists[0] || '';
   const label = `${artist} ${item.kind === 'track' ? item.albumName : item.name}`.trim();
   const query = encodeURIComponent(label);
@@ -320,6 +331,72 @@ function storeLinks(item, itunes, deezerUrl = '') {
   });
 
   return links;
+}
+
+const EMBED_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
+};
+
+// El reproductor público (embed) de Spotify incluye la lista completa y
+// previews de 30 s sin credenciales. Es el respaldo más fiel para playlists,
+// que no existen en MusicBrainz ni en Deezer.
+async function spotifyEmbedItem(link) {
+  if (link.kind === 'track') return null;
+  try {
+    const response = await fetchJson(
+      `https://open.spotify.com/embed/${link.kind}/${link.id}`,
+      { headers: EMBED_HEADERS },
+      12000
+    );
+    if (!response.ok) return null;
+
+    const html = await response.text();
+    const nextData = html.match(
+      /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/
+    );
+    if (!nextData) return null;
+
+    const entity = JSON.parse(nextData[1])?.props?.pageProps?.state?.data?.entity;
+    if (!entity?.trackList?.length) return null;
+
+    const tracks = entity.trackList
+      .filter((entry) => entry?.title)
+      .map((entry, index) => {
+        const id = String(entry.uri || '').split(':').pop();
+        return {
+          id: id || `embed-${index + 1}`,
+          name: entry.title,
+          artists: String(entry.subtitle || '')
+            .split(/,\s*/)
+            .filter(Boolean),
+          durationMs: Number(entry.duration) || 0,
+          trackNumber: index + 1,
+          spotifyUrl: id ? `https://open.spotify.com/track/${id}` : '',
+          previewUrl: entry.audioPreview?.url || '',
+        };
+      });
+
+    const released = entity.releaseDate?.isoString || '';
+    return {
+      kind: link.kind,
+      id: entity.id || link.id,
+      name: entity.name || entity.title || '',
+      artists: link.kind === 'album' && entity.subtitle ? [entity.subtitle] : [],
+      owner: link.kind === 'playlist' ? entity.subtitle || '' : '',
+      releaseDate: released.slice(0, 10),
+      releaseYear: released.slice(0, 4),
+      totalTracks: tracks.length,
+      label: '',
+      coverUrl: pickImage(entity.coverArt?.sources),
+      spotifyUrl: `https://open.spotify.com/${link.kind}/${link.id}`,
+      tracks,
+      albumName: '',
+    };
+  } catch {
+    return null;
+  }
 }
 
 const MB_API = 'https://musicbrainz.org/ws/2';
@@ -536,8 +613,17 @@ async function publicFallback(link, warning) {
   let deezerUrl = '';
   let candidates = [];
 
-  const brainz = await musicBrainzAlbum(link, item.coverUrl);
-  if (brainz) {
+  const embed = await spotifyEmbedItem(link);
+  const brainz = embed ? null : await musicBrainzAlbum(link, item.coverUrl);
+
+  if (embed) {
+    item = {
+      ...embed,
+      name: embed.name || item.name,
+      coverUrl: embed.coverUrl || item.coverUrl,
+    };
+    source = 'spotify_embed';
+  } else if (brainz) {
     item = {
       ...brainz,
       name: item.name || brainz.name,
@@ -567,6 +653,10 @@ async function publicFallback(link, warning) {
   } catch {
     // Las previews y enlaces de compra son un extra: si iTunes falla, seguimos.
     itunes = null;
+  }
+
+  if (!item.releaseYear && itunes?.album?.releaseDate) {
+    item.releaseYear = String(itunes.album.releaseDate).slice(0, 4);
   }
 
   const result = {

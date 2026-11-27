@@ -39,7 +39,9 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
       ? 'MusicBrainz'
       : data.source === 'deezer'
         ? 'Deezer'
-        : 'la vista pública de Spotify';
+        : data.source === 'spotify_embed'
+          ? 'el reproductor público de Spotify'
+          : 'la vista pública de Spotify';
   const hasCandidates = Boolean(data.candidates?.length);
 
   const copy = async (value: string, key: string) => {
@@ -99,7 +101,7 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
                   {formatTotal(totalMs)}
                 </span>
               )}
-              {data.source === 'spotify' ? (
+              {data.source === 'spotify' || data.source === 'spotify_embed' ? (
                 <span className="pill border-sky-400/20 bg-sky-400/10 text-sky-200">
                   <BadgeCheck className="h-3.5 w-3.5" />
                   Metadatos oficiales
@@ -159,7 +161,7 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               </button>
               <a href="#tiendas" className="btn-ghost">
                 <ShoppingBag className="h-4 w-4" />
-                Comprar o descargar
+                {item.kind === 'playlist' ? 'Escuchar en streaming' : 'Comprar o descargar'}
               </a>
               {item.tracks.length > 0 && (
                 <button type="button" className="btn-ghost" onClick={() => downloadCsv(item)}>
@@ -182,9 +184,10 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               </p>
               <p className="mt-1.5 text-amber-100/70">
                 La API de Spotify respondió 403 porque la cuenta que creó la app no tiene Premium
-                activo. Esta ficha se leyó de MusicBrainz o Deezer y los enlaces de compra de iTunes
-                y las tiendas. Si activas Premium en esa cuenta, la app usará Spotify
-                automáticamente.
+                activo. Esta ficha se leyó del reproductor público de Spotify (o, si no estaba
+                disponible, de MusicBrainz o Deezer); las previews de 30 s y los enlaces de compra de
+                iTunes y las tiendas siguen disponibles. Si activas Premium en esa cuenta, la app
+                usará la API oficial automáticamente.
               </p>
             </>
           ) : data.warning === 'spotify_restricted' ? (
@@ -249,7 +252,8 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
         </div>
 
         {item.tracks.length ? (
-          <ul>
+          <>
+            <ul>
             {item.tracks.map((track, index) => {
               const isPlaying = playingId === track.id;
               return (
@@ -327,6 +331,12 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
               );
             })}
           </ul>
+          {item.kind === 'playlist' && item.tracks.length >= 100 && (
+            <p className="border-t border-white/5 px-5 py-3 text-xs text-zinc-500">
+              El reproductor público de Spotify muestra hasta 100 canciones por playlist.
+            </p>
+          )}
+        </>
         ) : hasCandidates ? (
           <div className="px-4 py-5 sm:px-5">
             <p className="text-sm text-zinc-400">
@@ -390,11 +400,12 @@ export default function ResultView({ data, playingId, onPreview, onPickDeezer, p
         <div className="mb-4">
           <h3 className="flex items-center gap-2 text-lg font-semibold">
             <ShoppingBag className="h-5 w-5 text-emerald-300" />
-            Comprar o descargar
+            {item.kind === 'playlist' ? 'Escuchar en streaming' : 'Comprar o descargar'}
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
-            Tiendas oficiales para conseguir el audio. MusicLink no extrae ni convierte el audio
-            protegido de Spotify.
+            {item.kind === 'playlist'
+              ? 'Las playlists se escuchan completas en Spotify. Aquí arriba tienes previews oficiales de 30 s de cada canción; MusicLink no extrae ni convierte audio.'
+              : 'Tiendas oficiales para conseguir el audio. MusicLink no extrae ni convierte el audio protegido de Spotify.'}
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

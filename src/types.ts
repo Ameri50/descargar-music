@@ -43,7 +43,7 @@ export interface DeezerCandidate {
 }
 
 export interface AnalyzeResponse {
-  source: 'spotify' | 'musicbrainz' | 'deezer' | 'oembed';
+  source: 'spotify' | 'spotify_embed' | 'musicbrainz' | 'deezer' | 'oembed';
   warning?: 'missing_credentials' | 'spotify_premium' | 'spotify_restricted';
   item: Item;
   stores: StoreLink[];
