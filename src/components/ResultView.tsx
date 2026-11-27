@@ -129,6 +129,10 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
                 )}
                 {copied === 'spotify' ? 'Copiado' : 'Copiar enlace'}
               </button>
+              <a href="#tiendas" className="btn-ghost">
+                <ShoppingBag className="h-4 w-4" />
+                Comprar o descargar
+              </a>
               {item.tracks.length > 0 && (
                 <button type="button" className="btn-ghost" onClick={() => downloadCsv(item)}>
                   <Download className="h-4 w-4" />
@@ -147,9 +151,11 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
             Faltan las credenciales de Spotify en el servidor
           </p>
           <p className="mt-1.5 text-amber-100/70">
-            Sin <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
-            <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code> solo
-            se puede leer el título y la portada. Crea una app en{' '}
+            Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para
+            comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega{' '}
+            <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
+            <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code>. Crea
+            una app gratis en{' '}
             <a
               href="https://developer.spotify.com/dashboard"
               target="_blank"
@@ -208,39 +214,41 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
                         {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="icon-btn hidden sm:inline-flex"
-                      onClick={() => copy(track.spotifyUrl, track.id)}
-                      title="Copiar enlace de Spotify"
-                      aria-label={`Copiar enlace de ${track.name}`}
-                    >
-                      {copied === track.id ? (
-                        <Check className="h-4 w-4 text-emerald-300" />
-                      ) : (
-                        <Copy className="h-4 w-4" />
-                      )}
-                    </button>
                     {track.spotifyUrl && (
-                      <a
-                        href={track.spotifyUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="icon-btn"
-                        title="Abrir en Spotify"
-                        aria-label={`Abrir ${track.name} en Spotify`}
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
+                      <>
+                        <button
+                          type="button"
+                          className="icon-btn hidden sm:inline-flex"
+                          onClick={() => copy(track.spotifyUrl, track.id)}
+                          title="Copiar enlace de Spotify"
+                          aria-label={`Copiar enlace de ${track.name}`}
+                        >
+                          {copied === track.id ? (
+                            <Check className="h-4 w-4 text-emerald-300" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                        </button>
+                        <a
+                          href={track.spotifyUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="icon-btn"
+                          title="Abrir en Spotify"
+                          aria-label={`Abrir ${track.name} en Spotify`}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </>
                     )}
                     {track.storeUrl && (
                       <a
                         href={track.storeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="icon-btn hidden sm:inline-flex"
-                        title="Comprar en iTunes"
-                        aria-label={`Comprar ${track.name} en iTunes`}
+                        className="icon-btn"
+                        title="Comprar o descargar en iTunes"
+                        aria-label={`Comprar o descargar ${track.name} en iTunes`}
                       >
                         <ShoppingCart className="h-4 w-4" />
                       </a>
@@ -253,21 +261,21 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
         ) : (
           <p className="px-5 py-10 text-center text-sm text-zinc-500">
             {data.warning === 'missing_credentials'
-              ? 'Configura las credenciales de Spotify para ver la lista completa de canciones.'
+              ? 'La lista de canciones necesita credenciales de Spotify. Mientras tanto, usa las tiendas de abajo para comprar o descargar el álbum.'
               : 'Este contenido no tiene canciones disponibles.'}
           </p>
         )}
       </div>
 
-      <div id="tiendas" className="mt-8">
+      <div id="tiendas" className="mt-8 scroll-mt-6">
         <div className="mb-4">
           <h3 className="flex items-center gap-2 text-lg font-semibold">
             <ShoppingBag className="h-5 w-5 text-emerald-300" />
-            Fuentes autorizadas
+            Comprar o descargar
           </h3>
           <p className="mt-1 text-sm text-zinc-500">
-            Compra o escucha el álbum en tiendas oficiales. MusicLink no extrae ni convierte el
-            audio protegido de Spotify.
+            Tiendas oficiales para conseguir el audio. MusicLink no extrae ni convierte el audio
+            protegido de Spotify.
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

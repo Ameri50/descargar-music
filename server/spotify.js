@@ -336,9 +336,12 @@ async function oembedFallback(link) {
       tracks: [],
       albumName: '',
     },
-    stores: [
-      { name: 'Spotify', url: canonical, note: 'Abre el contenido original.' },
-    ],
+    // Sin lista de canciones todavía se pueden ofrecer búsquedas en tiendas
+    // oficiales para comprar o descargar el álbum legalmente.
+    stores: storeLinks(
+      { kind: link.kind, name: data.title || '', artists: [], albumName: '', spotifyUrl: canonical },
+      null
+    ),
   };
 }
 

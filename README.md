@@ -12,7 +12,9 @@ cp .env.example .env   # añade tus credenciales de Spotify
 npm run dev            # http://localhost:5173
 ```
 
-Sin credenciales la app funciona en **modo básico**: usa el endpoint público de oEmbed de Spotify y muestra nombre, portada y enlaces, pero sin lista de canciones ni previews.
+Sin credenciales la app funciona en **modo básico**: usa el endpoint público de oEmbed de Spotify y muestra nombre, portada y búsquedas en tiendas oficiales (Apple Music, Amazon, Qobuz, Bandcamp, Deezer), pero sin lista de canciones ni previews. Para desbloquear la lista exacta y las previews hay que añadir las credenciales (gratis).
+
+> MusicLink **no descarga audio de Spotify**. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
 
 ## Cómo obtener las credenciales de Spotify
 
