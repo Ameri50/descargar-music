@@ -12,7 +12,7 @@ import SearchForm from './components/SearchForm';
 import ResultView from './components/ResultView';
 import HistoryPanel from './components/HistoryPanel';
 import PreviewBar from './components/PreviewBar';
-import { analyzeLink } from './lib/api';
+import { analyzeLink, loadDeezerAlbum } from './lib/api';
 import { clearHistory, loadHistory, pushHistory, type HistoryEntry } from './lib/history';
 import type { AnalyzeResponse, Track } from './types';
 
@@ -27,6 +27,7 @@ export default function App() {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const [previewTrack, setPreviewTrack] = useState<Track | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const resultRef = useRef<HTMLDivElement | null>(null);
@@ -104,6 +105,37 @@ export default function App() {
       }
     },
     [busy, closePreview]
+  );
+
+  const pickDeezer = useCallback(
+    async (deezerId: string) => {
+      if (!result || picking) return;
+      const spotifyUrl = result.item.spotifyUrl;
+      setPicking(true);
+      setError('');
+      closePreview();
+
+      try {
+        const data = await loadDeezerAlbum(deezerId, spotifyUrl);
+        setResult(data);
+        setHistory((prev) =>
+          pushHistory(prev, {
+            url: spotifyUrl,
+            kind: data.item.kind,
+            name: data.item.name,
+            artists: data.item.artists,
+            coverUrl: data.item.coverUrl,
+            at: Date.now(),
+            source: data.source,
+          })
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo abrir ese álbum de Deezer.');
+      } finally {
+        setPicking(false);
+      }
+    },
+    [closePreview, picking, result]
   );
 
   return (
@@ -189,7 +221,13 @@ export default function App() {
           <div ref={resultRef} className="scroll-mt-6">
             {result ? (
               <div className="pt-12">
-                <ResultView data={result} playingId={previewPlaying ? previewTrack?.id ?? null : null} onPreview={handlePreview} />
+                <ResultView
+                  data={result}
+                  playingId={previewPlaying ? previewTrack?.id ?? null : null}
+                  onPreview={handlePreview}
+                  onPickDeezer={pickDeezer}
+                  picking={picking}
+                />
               </div>
             ) : (
               <section className="mt-14 grid gap-3 sm:grid-cols-3">

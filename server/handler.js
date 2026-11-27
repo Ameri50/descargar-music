@@ -1,4 +1,4 @@
-import { analyze, ApiError } from './spotify.js';
+import { analyze, ApiError, loadDeezerAlbum } from './spotify.js';
 
 function sendJson(res, status, body) {
   res.statusCode = status;
@@ -14,10 +14,19 @@ function sendJson(res, status, body) {
 export async function resolveHandler(req, res) {
   const url = new URL(req.url || '/', 'http://localhost');
   const input = url.searchParams.get('url') || '';
+  const mode = url.searchParams.get('mode') || '';
 
   try {
-    const data = await analyze(input);
-    sendJson(res, 200, data);
+    if (mode === 'deezer') {
+      const id = url.searchParams.get('id') || '';
+      if (!/^\d+$/.test(id)) {
+        throw new ApiError(400, 'invalid_id', 'Falta el álbum de Deezer que quieres abrir.');
+      }
+      sendJson(res, 200, await loadDeezerAlbum(id, input));
+      return;
+    }
+
+    sendJson(res, 200, await analyze(input));
   } catch (err) {
     if (err instanceof ApiError) {
       sendJson(res, err.status, {

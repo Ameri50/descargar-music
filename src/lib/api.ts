@@ -10,10 +10,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function analyzeLink(url: string): Promise<AnalyzeResponse> {
+async function request(path: string): Promise<AnalyzeResponse> {
   let response: Response;
   try {
-    response = await fetch(`/api/resolve?url=${encodeURIComponent(url)}`);
+    response = await fetch(path);
   } catch {
     throw new ApiError('No se pudo conectar con el servidor. Revisa tu conexión.', 'network');
   }
@@ -28,4 +28,13 @@ export async function analyzeLink(url: string): Promise<AnalyzeResponse> {
   }
 
   return data as AnalyzeResponse;
+}
+
+export function analyzeLink(url: string): Promise<AnalyzeResponse> {
+  return request(`/api/resolve?url=${encodeURIComponent(url)}`);
+}
+
+export function loadDeezerAlbum(id: string, spotifyUrl: string): Promise<AnalyzeResponse> {
+  const params = new URLSearchParams({ mode: 'deezer', id, url: spotifyUrl });
+  return request(`/api/resolve?${params.toString()}`);
 }

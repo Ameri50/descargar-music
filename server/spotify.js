@@ -1,6 +1,7 @@
 const SPOTIFY_API = 'https://api.spotify.com/v1';
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const ITUNES_API = 'https://itunes.apple.com';
+const DEEZER_API = 'https://api.deezer.com';
 
 const TOKEN_SAFETY_MS = 60_000;
 const CACHE_TTL_MS = 10 * 60_000;
@@ -271,7 +272,7 @@ function attachPreviews(item, itunes) {
   }
 }
 
-function storeLinks(item, itunes) {
+function storeLinks(item, itunes, deezerUrl = '') {
   const artist = item.artists[0] || '';
   const label = `${artist} ${item.kind === 'track' ? item.albumName : item.name}`.trim();
   const query = encodeURIComponent(label);
@@ -309,8 +310,8 @@ function storeLinks(item, itunes) {
   });
   links.push({
     name: 'Deezer',
-    url: `https://www.deezer.com/search/${encodeURIComponent(label)}`,
-    note: 'Escucha el álbum completo.',
+    url: deezerUrl || `https://www.deezer.com/search/${encodeURIComponent(label)}`,
+    note: deezerUrl ? 'Escucha el álbum completo en Deezer.' : 'Escucha el álbum completo.',
   });
   links.push({
     name: 'Spotify',
@@ -399,6 +400,112 @@ async function musicBrainzAlbum(link, coverUrl) {
   }
 }
 
+async function deezerCandidates(title) {
+  if (!title) return [];
+  try {
+    const response = await fetchJson(
+      `${DEEZER_API}/search/album?q=${encodeURIComponent(title)}&limit=25`,
+      {},
+      10000
+    );
+    if (!response.ok) return [];
+    const rows = (await response.json()).data || [];
+    const wanted = normalize(title);
+    return rows
+      .filter((row) => row?.id && normalize(row.title) === wanted)
+      .map((row) => ({
+        id: String(row.id),
+        title: row.title,
+        artist: row.artist?.name || '',
+        tracks: Number(row.nb_tracks) || 0,
+        coverUrl: row.cover_big || row.cover_medium || '',
+      }))
+      .sort((a, b) => b.tracks - a.tracks)
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+async function deezerAlbumItem(deezerId, link) {
+  try {
+    const response = await fetchJson(`${DEEZER_API}/album/${deezerId}`, {}, 10000);
+    if (!response.ok) return null;
+    const album = await response.json();
+
+    let rows = album.tracks?.data || [];
+    const total = Number(album.nb_tracks) || rows.length;
+    if (total > rows.length) {
+      const more = await fetchJson(
+        `${DEEZER_API}/album/${deezerId}/tracks?limit=100`,
+        {},
+        10000
+      );
+      if (more.ok) {
+        const data = (await more.json()).data || [];
+        if (data.length > rows.length) rows = data;
+      }
+    }
+
+    const artists = album.artist?.name ? [album.artist.name] : [];
+    const tracks = rows
+      .filter((track) => track?.title)
+      .map((track, index) => ({
+        id: `dz-${track.id}`,
+        name: track.title,
+        artists: track.artist?.name ? [track.artist.name] : artists,
+        durationMs: (Number(track.duration) || 0) * 1000,
+        trackNumber: Number(track.track_position) || index + 1,
+        spotifyUrl: '',
+        previewUrl: track.preview || '',
+      }));
+    if (!tracks.length) return null;
+
+    return {
+      item: {
+        kind: 'album',
+        id: link?.id || String(deezerId),
+        name: album.title || '',
+        artists,
+        owner: '',
+        releaseDate: album.release_date || '',
+        releaseYear: (album.release_date || '').slice(0, 4),
+        totalTracks: total || tracks.length,
+        label: album.label || '',
+        coverUrl: album.cover_xl || album.cover_big || '',
+        spotifyUrl: link ? `https://open.spotify.com/${link.kind}/${link.id}` : '',
+        tracks,
+        albumName: '',
+      },
+      deezerUrl: album.link || `https://www.deezer.com/album/${deezerId}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function loadDeezerAlbum(deezerId, rawUrl = '') {
+  const link = parseSpotifyLink(rawUrl);
+  const picked = await deezerAlbumItem(deezerId, link);
+  if (!picked) {
+    throw new ApiError(404, 'not_found', 'No se encontró ese álbum en Deezer.');
+  }
+
+  let itunes = null;
+  try {
+    itunes = await itunesMatches(picked.item);
+    attachPreviews(picked.item, itunes);
+  } catch {
+    itunes = null;
+  }
+
+  return {
+    source: 'deezer',
+    item: picked.item,
+    stores: storeLinks(picked.item, itunes, picked.deezerUrl),
+  };
+}
+
 async function publicFallback(link, warning) {
   const canonical = `https://open.spotify.com/${link.kind}/${link.id}`;
   const response = await fetchJson(
@@ -425,6 +532,10 @@ async function publicFallback(link, warning) {
     albumName: '',
   };
 
+  let source = 'oembed';
+  let deezerUrl = '';
+  let candidates = [];
+
   const brainz = await musicBrainzAlbum(link, item.coverUrl);
   if (brainz) {
     item = {
@@ -432,6 +543,21 @@ async function publicFallback(link, warning) {
       name: item.name || brainz.name,
       coverUrl: item.coverUrl || brainz.coverUrl,
     };
+    source = 'musicbrainz';
+  } else if (link.kind === 'album') {
+    candidates = await deezerCandidates(item.name);
+    if (candidates.length === 1) {
+      const picked = await deezerAlbumItem(candidates[0].id, link);
+      if (picked) {
+        item = {
+          ...picked.item,
+          name: item.name || picked.item.name,
+          coverUrl: item.coverUrl || picked.item.coverUrl,
+        };
+        deezerUrl = picked.deezerUrl;
+        source = 'deezer';
+      }
+    }
   }
 
   let itunes = null;
@@ -443,12 +569,16 @@ async function publicFallback(link, warning) {
     itunes = null;
   }
 
-  return {
-    source: item.tracks.length ? 'musicbrainz' : 'oembed',
+  const result = {
+    source,
     warning,
     item,
-    stores: storeLinks(item, itunes),
+    stores: storeLinks(item, itunes, deezerUrl),
   };
+  if (!item.tracks.length && candidates.length > 1) {
+    result.candidates = candidates;
+  }
+  return result;
 }
 
 export async function analyze(rawUrl) {

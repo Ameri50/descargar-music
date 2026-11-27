@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   ListMusic,
+  Loader2,
   Music2,
   Pause,
   Play,
@@ -24,11 +25,22 @@ interface Props {
   data: AnalyzeResponse;
   playingId: string | null;
   onPreview: (track: Track) => void;
+  onPickDeezer?: (id: string) => void;
+  picking?: boolean;
 }
 
-export default function ResultView({ data, playingId, onPreview }: Props) {
+export default function ResultView({ data, playingId, onPreview, onPickDeezer, picking }: Props) {
   const { item } = data;
   const [copied, setCopied] = useState('');
+  const [chosen, setChosen] = useState('');
+
+  const sourceLabel =
+    data.source === 'musicbrainz'
+      ? 'MusicBrainz'
+      : data.source === 'deezer'
+        ? 'Deezer'
+        : 'la vista pública de Spotify';
+  const hasCandidates = Boolean(data.candidates?.length);
 
   const copy = async (value: string, key: string) => {
     try {
@@ -38,6 +50,12 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
       setCopied('error');
     }
     window.setTimeout(() => setCopied(''), 1600);
+  };
+
+  const pick = (id: string) => {
+    if (!onPickDeezer || picking) return;
+    setChosen(id);
+    onPickDeezer(id);
   };
 
   const totalMs = item.tracks.reduce((sum, track) => sum + track.durationMs, 0);
@@ -90,6 +108,11 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
                 <span className="pill border-amber-400/20 bg-amber-400/10 text-amber-200">
                   <Radio className="h-3.5 w-3.5" />
                   MusicBrainz
+                </span>
+              ) : data.source === 'deezer' ? (
+                <span className="pill border-amber-400/20 bg-amber-400/10 text-amber-200">
+                  <Radio className="h-3.5 w-3.5" />
+                  Deezer
                 </span>
               ) : (
                 <span className="pill border-amber-400/20 bg-amber-400/10 text-amber-200">
@@ -159,8 +182,9 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
               </p>
               <p className="mt-1.5 text-amber-100/70">
                 La API de Spotify respondió 403 porque la cuenta que creó la app no tiene Premium
-                activo. Esta ficha se leyó de MusicBrainz y los enlaces de compra de iTunes y las
-                tiendas. Si activas Premium en esa cuenta, la app usará Spotify automáticamente.
+                activo. Esta ficha se leyó de MusicBrainz o Deezer y los enlaces de compra de iTunes
+                y las tiendas. Si activas Premium en esa cuenta, la app usará Spotify
+                automáticamente.
               </p>
             </>
           ) : data.warning === 'spotify_restricted' ? (
@@ -181,14 +205,23 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
             <>
               <p className="flex items-center gap-2 font-medium text-amber-100">
                 <AlertTriangle className="h-4 w-4" />
-                Faltan las credenciales de Spotify en el servidor
+                {item.tracks.length > 0
+                  ? 'Lista ampliada desde una fuente pública'
+                  : hasCandidates
+                    ? 'Spotify no dio la lista: elige tu álbum'
+                    : 'Faltan las credenciales de Spotify en el servidor'}
               </p>
               <p className="mt-1.5 text-amber-100/70">
-                Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para
-                comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega{' '}
+                {item.tracks.length > 0
+                  ? `Las canciones se leyeron de ${sourceLabel}; las tiendas de abajo sirven para comprar o descargar el álbum legalmente. Para los datos exactos de Spotify (y playlists) agrega `
+                  : hasCandidates
+                    ? 'Encontramos varias coincidencias en Deezer. Elige la correcta abajo para cargar canciones, previews y enlaces de compra. Para los datos exactos de Spotify agrega '
+                    : 'Solo afecta a la lista de canciones: las tiendas de abajo siguen funcionando para comprar o descargar el álbum legalmente. Para desbloquear la lista exacta, agrega '}
                 <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_ID</code> y{' '}
-                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code>.
-                Crea una app gratis en{' '}
+                <code className="rounded bg-black/30 px-1.5 py-0.5">SPOTIFY_CLIENT_SECRET</code>
+                {item.tracks.length > 0 || hasCandidates
+                  ? ' en el servidor. Crea una app gratis en '
+                  : '. Crea una app gratis en '}
                 <a
                   href="https://developer.spotify.com/dashboard"
                   target="_blank"
@@ -294,12 +327,60 @@ export default function ResultView({ data, playingId, onPreview }: Props) {
               );
             })}
           </ul>
+        ) : hasCandidates ? (
+          <div className="px-4 py-5 sm:px-5">
+            <p className="text-sm text-zinc-400">
+              Encontramos {data.candidates!.length} álbumes con ese nombre en Deezer. Elige el correcto
+              para cargar canciones, previews y enlaces de compra.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {data.candidates!.map((candidate) => {
+                const busy = picking && chosen === candidate.id;
+                return (
+                  <button
+                    key={candidate.id}
+                    type="button"
+                    onClick={() => pick(candidate.id)}
+                    disabled={picking}
+                    className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-left transition hover:border-emerald-400/30 hover:bg-emerald-400/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-emerald-500/25 to-emerald-950/40">
+                      {candidate.coverUrl ? (
+                        <img
+                          src={candidate.coverUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Music2 className="h-5 w-5 text-emerald-200/70" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-zinc-100">
+                        {candidate.title}
+                      </span>
+                      <span className="block truncate text-xs text-zinc-500">
+                        {candidate.artist || 'Artista desconocido'}
+                        {candidate.tracks ? ` · ${candidate.tracks} canciones` : ''}
+                      </span>
+                    </span>
+                    {busy ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-300" />
+                    ) : (
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-500 transition group-hover:text-emerald-300" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         ) : (
           <p className="px-5 py-10 text-center text-sm text-zinc-500">
             {data.warning === 'missing_credentials'
               ? 'La lista de canciones necesita credenciales de Spotify. Mientras tanto, usa las tiendas de abajo para comprar o descargar el álbum.'
               : data.warning
-                ? 'No encontramos este álbum en MusicBrainz. Prueba con otro enlace o compra desde las tiendas de abajo.'
+                ? 'No encontramos este álbum en MusicBrainz ni en Deezer. Prueba con otro enlace o compra desde las tiendas de abajo.'
                 : 'Este contenido no tiene canciones disponibles.'}
           </p>
         )}

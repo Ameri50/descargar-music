@@ -12,7 +12,7 @@ cp .env.example .env   # añade tus credenciales de Spotify
 npm run dev            # http://localhost:5173
 ```
 
-Sin credenciales (o si Spotify las rechaza) la app usa un respaldo público: **MusicBrainz** enlaza el álbum de Spotify con su ficha y devuelve la lista de canciones, artistas y sello; **iTunes** aporta previews de 30 s y enlaces oficiales de compra. Si el álbum no está en MusicBrainz, se muestra solo título, portada y búsquedas en tiendas oficiales (Apple Music, Amazon, Qobuz, Bandcamp, Deezer).
+Sin credenciales (o si Spotify las rechaza) la app usa un respaldo público: **MusicBrainz** enlaza el álbum de Spotify con su ficha y devuelve la lista de canciones, artistas y sello; **iTunes** aporta previews de 30 s y enlaces oficiales de compra. Si MusicBrainz no encuentra el álbum, MusicLink busca el título en **Deezer**: cuando hay una única coincidencia exacta la carga directamente y, si hay varias (por ejemplo álbumes homónimos), muestra un selector para que elijas la correcta antes de cargar canciones, previews y enlaces de compra.
 
 > MusicLink **no descarga audio de Spotify**. Para bajar la música, usa los enlaces de compra de las tiendas oficiales o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
 
@@ -22,7 +22,7 @@ Desde 2025 la Web API de Spotify responde **403** a las apps en modo desarrollo 
 
 > Active premium subscription required for the owner of the app.
 
-Si eso ocurre, MusicLink no se rompe: lo detecta y sirve la ficha desde MusicBrainz + iTunes. En cuanto la cuenta tenga Premium, la app vuelve a usar Spotify automáticamente.
+Si eso ocurre, MusicLink no se rompe: lo detecta y sirve la ficha desde MusicBrainz (o Deezer como respaldo) + iTunes. En cuanto la cuenta tenga Premium, la app vuelve a usar Spotify automáticamente.
 
 ## Cómo obtener las credenciales de Spotify
 
@@ -66,7 +66,7 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 
 ```jsonc
 {
-  "source": "spotify",          // "spotify" | "musicbrainz" | "oembed"
+  "source": "spotify",          // "spotify" | "musicbrainz" | "deezer" | "oembed"
   "warning": "spotify_premium", // "missing_credentials" | "spotify_premium" | "spotify_restricted"
   "item": {
     "kind": "album",            // album | playlist | track
@@ -95,13 +95,16 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
   },
   "stores": [
     { "name": "Apple Music", "url": "https://music.apple.com/…", "official": true }
+  ],
+  "candidates": [               // solo si hay varias coincidencias en Deezer
+    { "id": "137217782", "title": "After Hours", "artist": "The Weeknd", "tracks": 14, "coverUrl": "…" }
   ]
 }
 ```
 
 Errores: `400 invalid_link`, `404 not_found`, `429 rate_limited`, `502 spotify_credentials`, `502 spotify_error`, `502 oembed`, `502 network`, `504 timeout`, `500 internal`. Todos devuelven `{ code, message }`.
 
-Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "musicbrainz"` o `"oembed"` y un `warning` que la interfaz explica.
+Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "musicbrainz"`, `"deezer"` o `"oembed"` y un `warning` que la interfaz explica. Si hay varias coincidencias en Deezer, la respuesta incluye `candidates` para que el usuario elija; el frontend carga el elegido con `GET /api/resolve?mode=deezer&id=<deezer-id>&url=<enlace-spotify>`.
 
 ## Fuentes de descarga / compra
 
@@ -143,7 +146,7 @@ O desde el panel de Vercel: importa el repo de GitHub, framework **Vite**, build
 ├── server/
 │   ├── handler.js         # Handler HTTP compartido (dev, Node y Vercel)
 │   ├── index.mjs          # Servidor Node de producción: dist/ + API
-│   └── spotify.js         # Spotify Web API, MusicBrainz, iTunes, tiendas y caché
+│   └── spotify.js         # Spotify Web API, MusicBrainz, Deezer, iTunes, tiendas y caché
 ├── src/
 │   ├── App.tsx            # Orquestación: búsqueda, historial, previews
 │   ├── components/        # SearchForm, ResultView, HistoryPanel, PreviewBar
@@ -157,4 +160,4 @@ O desde el panel de Vercel: importa el repo de GitHub, framework **Vite**, build
 
 - El historial de enlaces se guarda en `localStorage` del navegador (máx. 10 entradas, se puede borrar).
 - El servidor mantiene una caché en memoria de 10 minutos por álbum/playlist/canción para no agotar la cuota de Spotify.
-- No se recopilan analíticas ni se envían datos a terceros (solo las llamadas a Spotify e iTunes necesarias).
+- No se recopilan analíticas ni se envían datos a terceros (solo las llamadas a Spotify, MusicBrainz, Deezer e iTunes necesarias).

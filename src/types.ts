@@ -34,9 +34,18 @@ export interface StoreLink {
   official?: boolean;
 }
 
+export interface DeezerCandidate {
+  id: string;
+  title: string;
+  artist: string;
+  tracks: number;
+  coverUrl: string;
+}
+
 export interface AnalyzeResponse {
-  source: 'spotify' | 'musicbrainz' | 'oembed';
+  source: 'spotify' | 'musicbrainz' | 'deezer' | 'oembed';
   warning?: 'missing_credentials' | 'spotify_premium' | 'spotify_restricted';
   item: Item;
   stores: StoreLink[];
+  candidates?: DeezerCandidate[];
 }
