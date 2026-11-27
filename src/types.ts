@@ -1,0 +1,42 @@
+export type Kind = 'album' | 'playlist' | 'track';
+
+export interface Track {
+  id: string;
+  name: string;
+  artists: string[];
+  durationMs: number;
+  trackNumber?: number;
+  spotifyUrl: string;
+  previewUrl?: string;
+  storeUrl?: string;
+}
+
+export interface Item {
+  kind: Kind;
+  id: string;
+  name: string;
+  artists: string[];
+  owner: string;
+  releaseDate: string;
+  releaseYear: string;
+  totalTracks: number;
+  label: string;
+  coverUrl: string;
+  spotifyUrl: string;
+  tracks: Track[];
+  albumName?: string;
+}
+
+export interface StoreLink {
+  name: string;
+  url: string;
+  note?: string;
+  official?: boolean;
+}
+
+export interface AnalyzeResponse {
+  source: 'spotify' | 'oembed';
+  warning?: 'missing_credentials';
+  item: Item;
+  stores: StoreLink[];
+}

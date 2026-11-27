@@ -1,0 +1,390 @@
+const SPOTIFY_API = 'https://api.spotify.com/v1';
+const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
+const ITUNES_API = 'https://itunes.apple.com';
+
+const TOKEN_SAFETY_MS = 60_000;
+const CACHE_TTL_MS = 10 * 60_000;
+const MAX_PAGES = 6;
+
+let tokenCache = null;
+const responseCache = new Map();
+
+export class ApiError extends Error {
+  constructor(status, code, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.extra = extra;
+  }
+}
+
+const normalize = (value = '') =>
+  String(value)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const pickImage = (images) =>
+  (images || []).slice().sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || '';
+
+const artistNames = (artists) => (artists || []).map((a) => a?.name).filter(Boolean);
+
+export function parseSpotifyLink(input = '') {
+  const raw = String(input).trim();
+  if (!raw) return null;
+  const uri = raw.match(/^spotify:(album|playlist|track):([a-zA-Z0-9]{10,})$/);
+  if (uri) return { kind: uri[1], id: uri[2] };
+  const web = raw.match(
+    /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(album|playlist|track)\/([a-zA-Z0-9]{10,})/i
+  );
+  if (web) return { kind: web[1].toLowerCase(), id: web[2] };
+  return null;
+}
+
+async function fetchJson(url, options = {}, timeoutMs = 9000) {
+  let response;
+  try {
+    response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw new ApiError(504, 'timeout', 'El servicio tardó demasiado en responder. Intenta de nuevo.');
+    }
+    throw new ApiError(502, 'network', 'No se pudo conectar con el servicio externo.');
+  }
+  return response;
+}
+
+async function getSpotifyToken() {
+  const clientId = process.env.SPOTIFY_CLIENT_ID;
+  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return null;
+
+  if (tokenCache && tokenCache.expiresAt - TOKEN_SAFETY_MS > Date.now()) {
+    return tokenCache.value;
+  }
+
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const response = await fetchJson(SPOTIFY_TOKEN_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basic}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: 'grant_type=client_credentials',
+  });
+
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 160);
+    throw new ApiError(
+      502,
+      'spotify_credentials',
+      `Spotify rechazó las credenciales del servidor (${response.status}). Revisa SPOTIFY_CLIENT_ID y SPOTIFY_CLIENT_SECRET.`,
+      { detail }
+    );
+  }
+
+  const data = await response.json();
+  tokenCache = {
+    value: data.access_token,
+    expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+  };
+  return tokenCache.value;
+}
+
+async function spotifyGet(path, token) {
+  const response = await fetchJson(`${SPOTIFY_API}${path}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (response.status === 404) {
+    throw new ApiError(404, 'not_found', 'No se encontró ese álbum, playlist o canción en Spotify.');
+  }
+  if (response.status === 429) {
+    throw new ApiError(429, 'rate_limited', 'Spotify limitó las consultas. Espera unos segundos e intenta de nuevo.');
+  }
+  if (!response.ok) {
+    throw new ApiError(502, 'spotify_error', `Spotify respondió con un error (${response.status}).`);
+  }
+  return response.json();
+}
+
+function mapAlbum(album, tracks) {
+  return {
+    kind: 'album',
+    id: album.id,
+    name: album.name,
+    artists: artistNames(album.artists),
+    owner: '',
+    releaseDate: album.release_date || '',
+    releaseYear: (album.release_date || '').slice(0, 4),
+    totalTracks: album.total_tracks || tracks.length,
+    label: album.label || '',
+    coverUrl: pickImage(album.images),
+    spotifyUrl: album.external_urls?.spotify || `https://open.spotify.com/album/${album.id}`,
+    tracks,
+  };
+}
+
+function mapTrackItem(track, index) {
+  return {
+    id: track.id || `track-${index + 1}`,
+    name: track.name || 'Canción',
+    artists: artistNames(track.artists),
+    durationMs: Number(track.duration_ms) || 0,
+    trackNumber: track.track_number || index + 1,
+    spotifyUrl: track.external_urls?.spotify || '',
+  };
+}
+
+async function loadAlbum(id, token) {
+  const album = await spotifyGet(`/albums/${id}`, token);
+  let items = album.tracks?.items || [];
+  let next = album.tracks?.next;
+
+  for (let page = 1; next && page < MAX_PAGES; page += 1) {
+    const extra = await spotifyGet(next.replace(SPOTIFY_API, ''), token);
+    items = items.concat(extra.items || []);
+    next = extra.next;
+  }
+
+  return mapAlbum(
+    album,
+    items.filter((t) => t && t.type !== 'episode').map(mapTrackItem)
+  );
+}
+
+async function loadPlaylist(id, token) {
+  const playlist = await spotifyGet(`/playlists/${id}`, token);
+  let items = playlist.tracks?.items || [];
+  let next = playlist.tracks?.next;
+
+  for (let page = 1; next && page < MAX_PAGES; page += 1) {
+    const extra = await spotifyGet(next.replace(SPOTIFY_API, ''), token);
+    items = items.concat(extra.items || []);
+    next = extra.next;
+  }
+
+  const tracks = [];
+  for (const entry of items) {
+    const track = entry?.track;
+    if (!track || track.type === 'episode' || !track.name) continue;
+    tracks.push(mapTrackItem(track, tracks.length));
+  }
+
+  return {
+    kind: 'playlist',
+    id: playlist.id,
+    name: playlist.name,
+    artists: [],
+    owner: playlist.owner?.display_name || '',
+    releaseDate: '',
+    releaseYear: '',
+    totalTracks: tracks.length,
+    label: '',
+    coverUrl: pickImage(playlist.images),
+    spotifyUrl: playlist.external_urls?.spotify || `https://open.spotify.com/playlist/${id}`,
+    tracks,
+  };
+}
+
+async function loadTrack(id, token) {
+  const track = await spotifyGet(`/tracks/${id}`, token);
+  const album = track.album || {};
+  const item = {
+    kind: 'track',
+    id: track.id,
+    name: track.name,
+    artists: artistNames(track.artists),
+    owner: '',
+    releaseDate: album.release_date || '',
+    releaseYear: (album.release_date || '').slice(0, 4),
+    totalTracks: 1,
+    label: album.label || '',
+    coverUrl: pickImage(album.images),
+    spotifyUrl: track.external_urls?.spotify || `https://open.spotify.com/track/${id}`,
+    tracks: [mapTrackItem(track, 0)],
+    albumName: album.name || '',
+  };
+  return item;
+}
+
+async function itunesMatches(item) {
+  if (!item.artists.length) return null;
+  const term = encodeURIComponent(`${item.artists[0]} ${item.kind === 'track' ? item.albumName : item.name}`);
+  const search = await fetchJson(
+    `${ITUNES_API}/search?term=${term}&entity=album&limit=10&country=US`
+  );
+  if (!search.ok) return null;
+
+  const results = (await search.json()).results || [];
+  const wanted = normalize(item.kind === 'track' ? item.albumName : item.name);
+  if (!wanted) return null;
+
+  const best =
+    results.find((r) => normalize(r.collectionName) === wanted) ||
+    results.find((r) => normalize(r.collectionName).includes(wanted)) ||
+    results.find((r) => wanted.includes(normalize(r.collectionName)));
+  if (!best) return null;
+
+  const lookup = await fetchJson(
+    `${ITUNES_API}/lookup?id=${best.collectionId}&entity=song&limit=100&country=US`
+  );
+  if (!lookup.ok) return { album: best, songs: [] };
+
+  const songs = ((await lookup.json()).results || []).filter((r) => r.wrapperType === 'track');
+  return { album: best, songs };
+}
+
+function attachPreviews(item, itunes) {
+  if (!itunes?.songs?.length) return;
+  const byName = new Map();
+  for (const song of itunes.songs) {
+    const key = normalize(song.trackName);
+    if (key && !byName.has(key)) byName.set(key, song);
+  }
+  for (const track of item.tracks) {
+    const key = normalize(track.name);
+    const match =
+      byName.get(key) ||
+      itunes.songs.find((song) => {
+        const name = normalize(song.trackName);
+        return name && (name.includes(key) || key.includes(name));
+      });
+    if (match) {
+      if (match.previewUrl) track.previewUrl = match.previewUrl;
+      if (match.trackViewUrl) track.storeUrl = match.trackViewUrl;
+    }
+  }
+}
+
+function storeLinks(item, itunes) {
+  const artist = item.artists[0] || '';
+  const label = `${artist} ${item.kind === 'track' ? item.albumName : item.name}`.trim();
+  const query = encodeURIComponent(label);
+  const links = [];
+
+  if (itunes?.album?.collectionViewUrl) {
+    links.push({
+      name: 'Apple Music / iTunes',
+      url: itunes.album.collectionViewUrl,
+      note: 'Compra el álbum en la tienda oficial de Apple.',
+      official: true,
+    });
+  } else {
+    links.push({
+      name: 'Apple Music',
+      url: `https://music.apple.com/search?term=${query}`,
+      note: 'Busca el álbum en Apple Music.',
+    });
+  }
+
+  links.push({
+    name: 'Amazon Music',
+    url: `https://www.amazon.com/s?k=${encodeURIComponent(`${label} digital music`)}&i=digital-music`,
+    note: 'Compra el MP3 o escúchalo con Prime Music.',
+  });
+  links.push({
+    name: 'Qobuz',
+    url: `https://www.qobuz.com/search?q=${query}`,
+    note: 'Compra en alta calidad sin pérdida.',
+  });
+  links.push({
+    name: 'Bandcamp',
+    url: `https://bandcamp.com/search?q=${query}`,
+    note: 'Compra directo al artista cuando esté disponible.',
+  });
+  links.push({
+    name: 'Deezer',
+    url: `https://www.deezer.com/search/${encodeURIComponent(label)}`,
+    note: 'Escucha el álbum completo.',
+  });
+  links.push({
+    name: 'Spotify',
+    url: item.spotifyUrl,
+    note: 'Escucha el contenido original.',
+  });
+
+  return links;
+}
+
+async function oembedFallback(link) {
+  const canonical = `https://open.spotify.com/${link.kind}/${link.id}`;
+  const response = await fetchJson(
+    `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`
+  );
+  if (!response.ok) {
+    throw new ApiError(502, 'oembed', 'No se pudo leer el enlace de Spotify.');
+  }
+  const data = await response.json();
+  return {
+    source: 'oembed',
+    warning: 'missing_credentials',
+    item: {
+      kind: link.kind,
+      id: link.id,
+      name: data.title || 'Contenido de Spotify',
+      artists: data.author_name ? [data.author_name] : [],
+      owner: '',
+      releaseDate: '',
+      releaseYear: '',
+      totalTracks: 0,
+      label: '',
+      coverUrl: data.thumbnail_url || '',
+      spotifyUrl: canonical,
+      tracks: [],
+      albumName: '',
+    },
+    stores: [
+      { name: 'Spotify', url: canonical, note: 'Abre el contenido original.' },
+    ],
+  };
+}
+
+export async function analyze(rawUrl) {
+  const link = parseSpotifyLink(rawUrl);
+  if (!link) {
+    throw new ApiError(
+      400,
+      'invalid_link',
+      'Ese enlace no parece de Spotify. Pega un enlace de álbum, playlist o canción (open.spotify.com).'
+    );
+  }
+
+  const cacheKey = `${link.kind}:${link.id}`;
+  const cached = responseCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
+
+  const token = await getSpotifyToken();
+  if (!token) {
+    const fallback = await oembedFallback(link);
+    responseCache.set(cacheKey, { at: Date.now(), data: fallback });
+    return fallback;
+  }
+
+  const item =
+    link.kind === 'album'
+      ? await loadAlbum(link.id, token)
+      : link.kind === 'playlist'
+        ? await loadPlaylist(link.id, token)
+        : await loadTrack(link.id, token);
+
+  let itunes = null;
+  try {
+    itunes = await itunesMatches(item);
+    attachPreviews(item, itunes);
+  } catch {
+    // Las previews y enlaces de compra son un extra: si iTunes falla, seguimos.
+    itunes = null;
+  }
+
+  const data = {
+    source: 'spotify',
+    item,
+    stores: storeLinks(item, itunes),
+  };
+
+  responseCache.set(cacheKey, { at: Date.now(), data });
+  return data;
+}
