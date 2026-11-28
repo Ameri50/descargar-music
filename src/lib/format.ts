@@ -17,6 +17,7 @@ export const KIND_LABEL: Record<Kind, string> = {
   album: 'Álbum',
   playlist: 'Playlist',
   track: 'Canción',
+  video: 'Video',
 };
 
 export function slugify(value: string): string {

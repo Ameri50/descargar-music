@@ -10,6 +10,7 @@ import {
   Music2,
   Radio,
   Timer,
+  Youtube,
 } from 'lucide-react';
 import type { AnalyzeResponse } from '../types';
 import { downloadCsv, formatTotal, KIND_LABEL } from '../lib/format';
@@ -34,7 +35,10 @@ export default function ResultView({ data }: Props) {
 
   const totalMs = item.tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
+  const isYoutube = data.source === 'youtube' || item.kind === 'video';
+
   const spotifyEmbedUrl = (() => {
+    if (isYoutube) return '';
     const match = item.spotifyUrl.match(
       /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(album|playlist|track)\/([a-zA-Z0-9]{10,})/i
     );
@@ -43,6 +47,9 @@ export default function ResultView({ data }: Props) {
     if (!kind || !id) return '';
     return `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`;
   })();
+
+  const youtubeEmbedUrl = isYoutube ? `https://www.youtube.com/embed/${item.id}?rel=0` : '';
+  const hasPlayer = Boolean(spotifyEmbedUrl || youtubeEmbedUrl);
 
   return (
     <section className="animate-rise">
@@ -67,7 +74,11 @@ export default function ResultView({ data }: Props) {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="pill border-emerald-400/25 bg-emerald-400/10 text-emerald-200">
-                <Disc3 className="h-3.5 w-3.5" />
+                {isYoutube ? (
+                  <Youtube className="h-3.5 w-3.5" />
+                ) : (
+                  <Disc3 className="h-3.5 w-3.5" />
+                )}
                 {KIND_LABEL[item.kind]}
               </span>
               {item.releaseYear && <span className="pill">{item.releaseYear}</span>}
@@ -83,7 +94,12 @@ export default function ResultView({ data }: Props) {
                   {formatTotal(totalMs)}
                 </span>
               )}
-              {data.source === 'spotify' || data.source === 'spotify_embed' ? (
+              {data.source === 'youtube' ? (
+                <span className="pill border-red-400/20 bg-red-500/10 text-red-200">
+                  <Youtube className="h-3.5 w-3.5" />
+                  YouTube
+                </span>
+              ) : data.source === 'spotify' || data.source === 'spotify_embed' ? (
                 <span className="pill border-sky-400/20 bg-sky-400/10 text-sky-200">
                   <BadgeCheck className="h-3.5 w-3.5" />
                   Metadatos oficiales
@@ -114,7 +130,9 @@ export default function ResultView({ data }: Props) {
                 ? item.artists.join(' · ')
                 : item.owner
                   ? `Playlist de ${item.owner}`
-                  : 'Artista desconocido'}
+                  : isYoutube
+                    ? 'Canal desconocido'
+                    : 'Artista desconocido'}
               {item.albumName ? ` · ${item.albumName}` : ''}
             </p>
             {item.label && <p className="mt-1 text-xs text-zinc-500">{item.label}</p>}
@@ -127,7 +145,7 @@ export default function ResultView({ data }: Props) {
                 className="btn-accent px-5 py-2.5 text-sm"
               >
                 <ExternalLink className="h-4 w-4" />
-                Escuchar completa
+                {isYoutube ? 'Abrir en YouTube' : 'Escuchar completa'}
               </a>
               <button
                 type="button"
@@ -152,47 +170,71 @@ export default function ResultView({ data }: Props) {
         </div>
       </div>
 
-      {spotifyEmbedUrl && (
+      {hasPlayer && (
         <div className="glass mt-4 rounded-3xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p className="flex items-center gap-2 text-sm font-medium text-zinc-200">
-              <Disc3 className="h-4 w-4 text-emerald-300" />
-              Reproductor oficial de Spotify
+              {isYoutube ? (
+                <Youtube className="h-4 w-4 text-red-400" />
+              ) : (
+                <Disc3 className="h-4 w-4 text-emerald-300" />
+              )}
+              {isYoutube ? 'Reproductor oficial de YouTube' : 'Reproductor oficial de Spotify'}
             </p>
             <p className="text-xs text-zinc-500">
-              Con tu cuenta de Spotify suenan las canciones completas. MusicLink no extrae el audio.
+              {isYoutube
+                ? 'El audio lo sirve YouTube desde su reproductor oficial. MusicLink no lo descarga ni lo extrae.'
+                : 'Con tu cuenta de Spotify suenan las canciones completas. MusicLink no extrae el audio.'}
             </p>
           </div>
-          <p className="mt-2 hidden text-xs text-zinc-500 sm:block">
-            Si solo suena un fragmento de 30 s, inicia sesión en Spotify dentro del reproductor: es
-            el límite de Spotify para invitados.
-          </p>
-          <div className="mt-3 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.07] p-3 sm:hidden">
-            <p className="text-xs leading-relaxed text-emerald-100/90">
-              En el móvil el navegador no comparte tu sesión de Spotify con este reproductor: Spotify
-              reproduce la marca <b className="font-semibold">Muestra</b> (30 s) y cambia la barra de
-              progreso por un anillo. Para escuchar el álbum completo, ábrelo en la app de Spotify.
-            </p>
-            <a
-              href={item.spotifyUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="btn-accent mt-2 w-full justify-center py-2.5 text-sm"
-            >
-              <ExternalLink className="h-4 w-4" />
-              Abrir en la app de Spotify
-            </a>
-          </div>
-          <iframe
-            title={`Reproductor de Spotify: ${item.name}`}
-            src={spotifyEmbedUrl}
-            width="100%"
-            height={item.kind === 'track' ? 152 : 352}
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            loading="lazy"
-            className="mt-3 block w-full rounded-2xl"
-            style={{ border: 0 }}
-          />
+
+          {isYoutube ? (
+            <div className="mt-3 aspect-video w-full overflow-hidden rounded-2xl bg-black">
+              <iframe
+                title={`Reproductor de YouTube: ${item.name}`}
+                src={youtubeEmbedUrl}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                loading="lazy"
+                className="h-full w-full"
+                style={{ border: 0 }}
+              />
+            </div>
+          ) : (
+            <>
+              <p className="mt-2 hidden text-xs text-zinc-500 sm:block">
+                Si solo suena un fragmento de 30 s, inicia sesión en Spotify dentro del reproductor:
+                es el límite de Spotify para invitados.
+              </p>
+              <div className="mt-3 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.07] p-3 sm:hidden">
+                <p className="text-xs leading-relaxed text-emerald-100/90">
+                  En el móvil el navegador no comparte tu sesión de Spotify con este reproductor:
+                  Spotify reproduce la marca <b className="font-semibold">Muestra</b> (30 s) y cambia
+                  la barra de progreso por un anillo. Para escucharlo completo, ábrelo en la app de
+                  Spotify.
+                </p>
+                <a
+                  href={item.spotifyUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-accent mt-2 w-full justify-center py-2.5 text-sm"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Abrir en la app de Spotify
+                </a>
+              </div>
+              <iframe
+                title={`Reproductor de Spotify: ${item.name}`}
+                src={spotifyEmbedUrl}
+                width="100%"
+                height={item.kind === 'track' ? 152 : 352}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+                className="mt-3 block w-full rounded-2xl"
+                style={{ border: 0 }}
+              />
+            </>
+          )}
         </div>
       )}
     </section>

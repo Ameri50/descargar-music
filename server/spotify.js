@@ -2,6 +2,7 @@ const SPOTIFY_API = 'https://api.spotify.com/v1';
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const ITUNES_API = 'https://itunes.apple.com';
 const DEEZER_API = 'https://api.deezer.com';
+const YOUTUBE_OEMBED = 'https://www.youtube.com/oembed';
 
 const TOKEN_SAFETY_MS = 60_000;
 const CACHE_TTL_MS = 10 * 60_000;
@@ -43,6 +44,54 @@ export function parseSpotifyLink(input = '') {
   );
   if (web) return { kind: web[1].toLowerCase(), id: web[2] };
   return null;
+}
+
+export function parseYoutubeLink(input = '') {
+  const raw = String(input).trim();
+  if (!raw) return null;
+  const patterns = [
+    /(?:youtube\.com|youtube-nocookie\.com)\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/,
+    /youtu\.be\/([A-Za-z0-9_-]{11})/,
+  ];
+  for (const pattern of patterns) {
+    const match = raw.match(pattern);
+    if (match) return { id: match[1] };
+  }
+  return null;
+}
+
+async function loadYoutubeItem(id) {
+  const watchUrl = `https://www.youtube.com/watch?v=${id}`;
+  const response = await fetchJson(
+    `${YOUTUBE_OEMBED}?url=${encodeURIComponent(watchUrl)}&format=json`
+  );
+
+  if (response.status === 401 || response.status === 404) {
+    throw new ApiError(
+      404,
+      'not_found',
+      'Ese video no existe o su dueño no permite reproducirlo fuera de YouTube.'
+    );
+  }
+  if (!response.ok) {
+    throw new ApiError(502, 'youtube_error', `YouTube respondió ${response.status}. Intenta de nuevo.`);
+  }
+
+  const data = await response.json();
+  return {
+    kind: 'video',
+    id,
+    name: data.title || 'Video de YouTube',
+    artists: data.author_name ? [data.author_name] : [],
+    owner: data.author_name || '',
+    releaseDate: '',
+    releaseYear: '',
+    totalTracks: 0,
+    label: '',
+    coverUrl: data.thumbnail_url || '',
+    spotifyUrl: watchUrl,
+    tracks: [],
+  };
 }
 
 async function fetchJson(url, options = {}, timeoutMs = 9000) {
@@ -677,12 +726,22 @@ async function publicFallback(link, warning) {
 }
 
 export async function analyze(rawUrl) {
+  const youtube = parseYoutubeLink(rawUrl);
+  if (youtube) {
+    const cacheKey = `youtube:${youtube.id}`;
+    const cached = responseCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.data;
+    const data = { source: 'youtube', item: await loadYoutubeItem(youtube.id), stores: [] };
+    responseCache.set(cacheKey, { at: Date.now(), data });
+    return data;
+  }
+
   const link = parseSpotifyLink(rawUrl);
   if (!link) {
     throw new ApiError(
       400,
       'invalid_link',
-      'Ese enlace no parece de Spotify. Pega un enlace de álbum, playlist o canción (open.spotify.com).'
+      'Pega un enlace de Spotify (open.spotify.com) o de YouTube (youtube.com/watch?v=…, youtu.be/…).'
     );
   }
 

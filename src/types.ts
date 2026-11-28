@@ -1,4 +1,4 @@
-export type Kind = 'album' | 'playlist' | 'track';
+export type Kind = 'album' | 'playlist' | 'track' | 'video';
 
 export interface Track {
   id: string;
@@ -43,7 +43,7 @@ export interface DeezerCandidate {
 }
 
 export interface AnalyzeResponse {
-  source: 'spotify' | 'spotify_embed' | 'musicbrainz' | 'deezer' | 'oembed';
+  source: 'spotify' | 'spotify_embed' | 'musicbrainz' | 'deezer' | 'oembed' | 'youtube';
   warning?: 'missing_credentials' | 'spotify_premium' | 'spotify_restricted';
   item: Item;
   stores: StoreLink[];

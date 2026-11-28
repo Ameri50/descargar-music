@@ -8,7 +8,7 @@ import {
   Play,
   ShieldCheck,
 } from 'lucide-react';
-import SearchForm from './components/SearchForm';
+import SearchForm, { type LinkSource } from './components/SearchForm';
 import ResultView from './components/ResultView';
 import HistoryPanel from './components/HistoryPanel';
 import { analyzeLink } from './lib/api';
@@ -17,6 +17,8 @@ import type { AnalyzeResponse } from './types';
 
 const SPOTIFY_WEB = /open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:album|playlist|track)\//i;
 const SPOTIFY_URI = /^spotify:(?:album|playlist|track):[A-Za-z0-9]+$/;
+const YOUTUBE_WEB =
+  /^(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?|shorts\/|embed\/|live\/)|youtu\.be\/)/i;
 
 export default function App() {
   const [input, setInput] = useState('');
@@ -24,6 +26,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
+  const [source, setSource] = useState<LinkSource>('spotify');
 
   const resultRef = useRef<HTMLDivElement | null>(null);
 
@@ -32,12 +35,12 @@ export default function App() {
       const value = raw.trim();
       if (busy) return;
       if (!value) {
-        setError('Pega un enlace de Spotify para empezar.');
+        setError('Pega un enlace de Spotify o de YouTube para empezar.');
         return;
       }
-      if (!SPOTIFY_WEB.test(value) && !SPOTIFY_URI.test(value)) {
+      if (!SPOTIFY_WEB.test(value) && !SPOTIFY_URI.test(value) && !YOUTUBE_WEB.test(value)) {
         setError(
-          'Ese enlace no es de Spotify. Usa open.spotify.com/album/…, /playlist/… o /track/…'
+          'Ese enlace no es de Spotify ni de YouTube. Usa open.spotify.com/album/…, youtube.com/watch?v=… o youtu.be/…'
         );
         return;
       }
@@ -94,7 +97,7 @@ export default function App() {
           </div>
           <span className="pill hidden sm:inline-flex">
             <BadgeCheck className="h-3.5 w-3.5 text-emerald-300" />
-            Spotify Web API
+            Spotify · YouTube
           </span>
         </header>
 
@@ -105,16 +108,16 @@ export default function App() {
               Metadatos · Reproductor oficial
             </p>
             <h1 className="max-w-3xl text-balance text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
-              Tu enlace de Spotify,
+              Tu enlace de Spotify o YouTube,
               <span className="bg-gradient-to-r from-emerald-300 to-lime-200 bg-clip-text text-transparent">
                 {' '}
-                convertido en un álbum completo.
+                convertido en una ficha completa.
               </span>
             </h1>
             <p className="mt-4 max-w-2xl text-pretty text-[15px] leading-relaxed text-zinc-400 sm:text-base">
-              Pega un enlace de álbum, playlist o canción. MusicLink detecta el contenido y lo abre
-              con el reproductor oficial de Spotify para que lo escuches completo, con tu cuenta de
-              Spotify, sin salir de la página.
+              Pega un enlace de álbum, playlist o canción de Spotify, o un video de YouTube.
+              MusicLink lo detecta y lo abre con el reproductor oficial de Spotify o de YouTube para
+              que lo escuches dentro de la página, sin descargar audio.
             </p>
 
             <div className="mt-8">
@@ -124,6 +127,8 @@ export default function App() {
                 onSubmit={analyze}
                 busy={busy}
                 error={error}
+                source={source}
+                onSourceChange={setSource}
               />
             </div>
 
@@ -131,15 +136,15 @@ export default function App() {
               <li className="glass flex items-start gap-3 rounded-2xl p-4">
                 <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                 <span className="text-zinc-400">
-                  <b className="font-medium text-zinc-200">Metadatos oficiales</b> de Spotify: portada,
-                  artistas, año y pistas.
+                  <b className="font-medium text-zinc-200">Metadatos oficiales</b>: portada, artistas,
+                  año y pistas de Spotify, o título y canal de YouTube.
                 </span>
               </li>
               <li className="glass flex items-start gap-3 rounded-2xl p-4">
                 <Play className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                 <span className="text-zinc-400">
-                  <b className="font-medium text-zinc-200">Reproductor oficial de Spotify</b>{' '}
-                  incrustado: escucha completo con tu cuenta.
+                  <b className="font-medium text-zinc-200">Reproductor oficial</b> de Spotify o YouTube
+                  incrustado: escucha dentro de la página.
                 </span>
               </li>
               <li className="glass flex items-start gap-3 rounded-2xl p-4">
@@ -163,17 +168,17 @@ export default function App() {
                   {
                     icon: Link2,
                     title: '1 · Pega el enlace',
-                    text: 'Copia el enlace desde Spotify: Compartir → Copiar enlace.',
+                    text: 'Copia el enlace desde Spotify o YouTube: Compartir → Copiar enlace.',
                   },
                   {
                     icon: ListMusic,
                     title: '2 · Revisa la ficha',
-                    text: 'Portada, artistas, año y total de canciones del álbum o playlist.',
+                    text: 'Portada, artistas, año y canciones de Spotify, o el video y su canal.',
                   },
                   {
                     icon: Disc3,
-                    title: '3 · Escúchalo completo',
-                    text: 'El reproductor oficial de Spotify suena dentro de la página, sin descargar audio.',
+                    title: '3 · Escúchalo dentro',
+                    text: 'El reproductor oficial de Spotify o YouTube suena en la página, sin descargar audio.',
                   },
                 ].map(({ icon: Icon, title, text }) => (
                   <div key={title} className="glass rounded-2xl p-5">
@@ -196,11 +201,12 @@ export default function App() {
 
           <footer className="mt-16 border-t border-white/5 pt-6 text-xs leading-relaxed text-zinc-600">
             <p>
-              MusicLink muestra metadatos públicos y el reproductor oficial de Spotify. No descarga,
-              extrae ni convierte el audio protegido de Spotify.
+              MusicLink muestra metadatos públicos y el reproductor oficial de Spotify o YouTube. No
+              descarga, extrae ni convierte el audio protegido.
             </p>
             <p className="mt-2">
-              Hecho con React, Vite y la Spotify Web API. Las credenciales viven solo en el servidor.
+              Hecho con React, Vite y las APIs oficiales de Spotify y YouTube. Las credenciales viven solo en el
+              servidor.
             </p>
           </footer>
         </main>

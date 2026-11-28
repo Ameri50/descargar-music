@@ -1,8 +1,8 @@
 # MusicLink Downloader
 
-Analiza enlaces de Spotify y muéstralos como una ficha completa: portada, artistas, año, número de canciones, duración total y el **reproductor oficial de Spotify incrustado** para escucharlo completo con una cuenta de Spotify.
+Analiza enlaces de **Spotify** y de **YouTube** y muéstralos como una ficha completa: portada, artistas, año, número de canciones o duración total, y el **reproductor oficial incrustado** (Spotify o YouTube) para escucharlo dentro de la página.
 
-> **Aviso legal.** Esta app **no descarga ni convierte el audio protegido de Spotify**. Spotify no permite extraer su audio. Lo que hace es leer los metadatos públicos del catálogo con la API oficial y mostrar el reproductor oficial de Spotify: el audio siempre lo sirve Spotify, nunca esta app.
+> **Aviso legal.** Esta app **no descarga, extrae ni convierte audio protegido**. Lo que hace es leer metadatos públicos (API de Spotify, oEmbed de YouTube) y mostrar el reproductor oficial: el audio siempre lo sirve Spotify o YouTube, nunca esta app.
 
 ## Demo local
 
@@ -16,7 +16,9 @@ Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público
 
 > **Todas las fichas** (álbum, playlist o canción) se muestran igual: portada, etiquetas, título, artistas, botones de escucha y copia, y el **reproductor oficial de Spotify incrustado**. No hay lista de canciones propia ni sección de tiendas: el reproductor cubre el contenido completo (hasta 100 canciones desde el embed público; la playlist entera con la API oficial).
 
-> MusicLink **no descarga audio de Spotify** ni extrae canciones completas. Todo el audio lo sirve Spotify a través de su **reproductor oficial incrustado** (con una cuenta de Spotify suenan las canciones completas; para invitados Spotify limita a fragmentos de 30 s). Si quieres la música en tu dispositivo, usa el botón de Spotify o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
+> MusicLink **no descarga audio**. Todo el audio lo sirve Spotify o YouTube a través de su **reproductor oficial incrustado** (en Spotify, con una cuenta suenan las canciones completas; para invitados limita a fragmentos de 30 s). Si quieres la música en tu dispositivo, usa el botón de Spotify o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
+
+> **YouTube:** se detectan `youtube.com/watch?v=…`, `youtu.be/…`, Shorts, `youtube.com/live/…` y YouTube Music. Los metadatos vienen del **oEmbed oficial** (`youtube.com/oembed`: título, canal y miniatura) y la ficha incrusta `youtube.com/embed/<id>` en 16:9. El audio lo sirve YouTube; MusicLink no lo descarga ni lo separa del video.
 
 ### Nota sobre Spotify Premium
 
@@ -54,24 +56,33 @@ El backend pide un token con el flujo **Client Credentials** y lo reutiliza hast
 
 ## Qué acepta
 
+**Spotify**
+
 - `https://open.spotify.com/album/…`
 - `https://open.spotify.com/playlist/…`
 - `https://open.spotify.com/track/…`
 - Enlaces con prefijo de idioma (`/intl-es/…`) y parámetros (`?si=…`).
 - URIs `spotify:album:…`, `spotify:playlist:…`, `spotify:track:…`.
 
+**YouTube**
+
+- `https://www.youtube.com/watch?v=<id>`
+- `https://youtu.be/<id>`
+- `https://www.youtube.com/shorts/<id>` y `/live/<id>`
+- `https://music.youtube.com/watch?v=<id>`
+
 Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a la API y el servidor vuelve a validar con el mismo criterio.
 
 ## Contrato del endpoint
 
-`GET /api/resolve?url=<enlace-de-spotify>`
+`GET /api/resolve?url=<enlace-de-spotify-o-youtube>`
 
 ```jsonc
 {
-  "source": "spotify",          // "spotify" | "spotify_embed" | "musicbrainz" | "deezer" | "oembed"
+  "source": "spotify",          // "spotify" | "spotify_embed" | "musicbrainz" | "deezer" | "oembed" | "youtube"
   "warning": "spotify_premium", // "missing_credentials" | "spotify_premium" | "spotify_restricted"
   "item": {
-    "kind": "album",            // album | playlist | track
+    "kind": "album",            // album | playlist | track | video
     "id": "4Gqg391dMB9BA7pPW331Ag",
     "name": "Album name",
     "artists": ["Artist"],
@@ -104,7 +115,9 @@ Se valida en dos capas: el cliente rechaza formatos inválidos antes de llamar a
 }
 ```
 
-Errores: `400 invalid_link`, `404 not_found`, `429 rate_limited`, `502 spotify_credentials`, `502 spotify_error`, `502 oembed`, `502 network`, `504 timeout`, `500 internal`. Todos devuelven `{ code, message }`.
+En YouTube la respuesta usa `"source": "youtube"`, `"kind": "video"`, `item.artists` con el canal, `coverUrl` con la miniatura (`i.ytimg.com`) y `spotifyUrl` con la URL `watch?v=<id>` (es la URL canónica del contenido, sirve para "Abrir en YouTube" y copiar). `tracks` y `stores` van vacíos; el reproductor usa `youtube.com/embed/<id>`.
+
+Errores: `400 invalid_link`, `404 not_found`, `429 rate_limited`, `502 spotify_credentials`, `502 spotify_error`, `502 youtube_error`, `502 oembed`, `502 network`, `504 timeout`, `500 internal`. Todos devuelven `{ code, message }`.
 
 Cuando Spotify no está disponible (Premium, credenciales o red), el endpoint responde igualmente `200` con `source: "spotify_embed"`, `"musicbrainz"`, `"deezer"` o `"oembed"`. Si hay varias coincidencias en Deezer, la respuesta incluye `candidates` y el handler acepta `GET /api/resolve?mode=deezer&id=<deezer-id>&url=<enlace-spotify>`, pero la interfaz ya no muestra el selector: la ficha usa el reproductor oficial.
 
@@ -142,7 +155,7 @@ O desde el panel de Vercel: importa el repo de GitHub, framework **Vite**, build
 ├── server/
 │   ├── handler.js         # Handler HTTP compartido (dev, Node y Vercel)
 │   ├── index.mjs          # Servidor Node de producción: dist/ + API
-│   └── spotify.js         # Spotify Web API, MusicBrainz, Deezer, iTunes, tiendas y caché
+│   └── spotify.js         # Spotify Web API, YouTube oEmbed, MusicBrainz, Deezer, iTunes y caché
 ├── src/
 │   ├── App.tsx            # Orquestación: búsqueda, historial
 │   ├── components/        # SearchForm, ResultView, HistoryPanel
@@ -155,5 +168,5 @@ O desde el panel de Vercel: importa el repo de GitHub, framework **Vite**, build
 ## Privacidad
 
 - El historial de enlaces se guarda en `localStorage` del navegador (máx. 10 entradas, se puede borrar).
-- El servidor mantiene una caché en memoria de 10 minutos por álbum/playlist/canción para no agotar la cuota de Spotify.
-- No se recopilan analíticas ni se envían datos a terceros (solo las llamadas a Spotify, MusicBrainz, Deezer e iTunes necesarias).
+- El servidor mantiene una caché en memoria de 10 minutos por álbum/playlist/canción/video para no repetir consultas.
+- No se recopilan analíticas ni se envían datos a terceros (solo las llamadas a Spotify, YouTube oEmbed, MusicBrainz, Deezer e iTunes necesarias).
