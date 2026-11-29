@@ -209,9 +209,10 @@ export default function ResultView({ data }: Props) {
               <div className="mt-3 rounded-2xl border border-emerald-400/25 bg-emerald-400/[0.07] p-3 sm:hidden">
                 <p className="text-xs leading-relaxed text-emerald-100/90">
                   En el móvil el navegador no comparte tu sesión de Spotify con este reproductor:
-                  Spotify reproduce la marca <b className="font-semibold">Muestra</b> (30 s) y cambia
-                  la barra de progreso por un anillo. Para escucharlo completo, ábrelo en la app de
-                  Spotify.
+                  Spotify lo pinta en versión compacta (sin barra de progreso) y solo deja oír{' '}
+                  <b className="font-semibold">Muestra</b> de 30 s. No depende del tamaño de pantalla:
+                  con sesión iniciada y cookies de terceros permitidas (Chrome de Android) se ve como
+                  en la computadora. En iPhone es imposible; para oírlo completo, ábrelo en la app.
                 </p>
                 <a
                   href={item.spotifyUrl}
