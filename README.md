@@ -16,6 +16,8 @@ Sin credenciales (o si Spotify las rechaza) la app usa el **reproductor público
 
 > **Todas las fichas** (álbum, playlist o canción) se muestran igual: portada, etiquetas, título, artistas, botones de escucha y copia, y el **reproductor oficial de Spotify incrustado**. No hay lista de canciones propia ni sección de tiendas: el reproductor cubre el contenido completo (hasta 100 canciones desde el embed público; la playlist entera con la API oficial).
 
+> **Botones de la ficha:** **Reproducir todo** abre el álbum o la playlist en Spotify para escucharlo entero desde el principio (en una canción suelta se llama **Reproducir**). **Aleatorio** abre una canción al azar del álbum o playlist en Spotify. Ambos solo abren la app o la web oficial de Spotify; MusicLink no reproduce audio por su cuenta.
+
 > MusicLink **no descarga audio**. Todo el audio lo sirve Spotify o YouTube a través de su **reproductor oficial incrustado** (en Spotify, con una cuenta suenan las canciones completas; para invitados limita a fragmentos de 30 s). Si quieres la música en tu dispositivo, usa el botón de Spotify o sube tus propios archivos a tu reproductor (por ejemplo ONDA).
 
 > **YouTube:** se detectan `youtube.com/watch?v=…`, `youtu.be/…`, Shorts, `youtube.com/live/…` y YouTube Music. Los metadatos vienen del **oEmbed oficial** (`youtube.com/oembed`: título, canal y miniatura) y la ficha incrusta `youtube.com/embed/<id>` en 16:9. El audio lo sirve YouTube; MusicLink no lo descarga ni lo separa del video.

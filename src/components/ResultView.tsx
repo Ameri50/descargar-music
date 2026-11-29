@@ -8,7 +8,9 @@ import {
   ExternalLink,
   ListMusic,
   Music2,
+  Play,
   Radio,
+  Shuffle,
   Timer,
   Youtube,
 } from 'lucide-react';
@@ -36,6 +38,14 @@ export default function ResultView({ data }: Props) {
   const totalMs = item.tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
   const isYoutube = data.source === 'youtube' || item.kind === 'video';
+
+  const playableTracks = item.tracks.filter((track) => track.spotifyUrl);
+  const canShuffle = !isYoutube && item.kind !== 'track' && playableTracks.length > 1;
+
+  const playRandom = () => {
+    const pick = playableTracks[Math.floor(Math.random() * playableTracks.length)];
+    if (pick) window.open(pick.spotifyUrl, '_blank', 'noopener');
+  };
 
   const spotifyEmbedUrl = (() => {
     if (isYoutube) return '';
@@ -144,9 +154,19 @@ export default function ResultView({ data }: Props) {
                 rel="noreferrer"
                 className="btn-accent px-5 py-2.5 text-sm"
               >
-                <ExternalLink className="h-4 w-4" />
-                {isYoutube ? 'Abrir en YouTube' : 'Escuchar completa'}
+                {isYoutube ? (
+                  <ExternalLink className="h-4 w-4" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+                {isYoutube ? 'Abrir en YouTube' : item.kind === 'track' ? 'Reproducir' : 'Reproducir todo'}
               </a>
+              {canShuffle && (
+                <button type="button" className="btn-ghost" onClick={playRandom}>
+                  <Shuffle className="h-4 w-4" />
+                  Aleatorio
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-ghost"
